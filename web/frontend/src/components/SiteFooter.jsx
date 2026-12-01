@@ -1,4 +1,6 @@
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import ContactDialog from './ContactDialog'
 import Logo from './Logo'
 import './SiteFooter.css'
 
@@ -7,13 +9,13 @@ const columns = [
     title: 'Платформа',
     links: [
       { label: 'Каталог курсов', to: '/catalog' },
-      { label: 'Преподавателям', to: '/register?role=teacher' },
+      { label: 'Преподаватели', to: '/register?role=teacher' },
       { label: 'Сертификаты', to: '/certificates' },
     ],
   },
   {
     title: 'Поддержка',
-    links: [{ label: 'Связаться с нами', href: 'mailto:support@eduspace.ru' }],
+    links: [{ label: 'Связаться с нами', action: 'contact' }],
   },
   {
     title: 'Правила',
@@ -23,6 +25,14 @@ const columns = [
 
 /** `note` — подпись справа внизу (в кабинете — роль пользователя). Логотип всегда ведёт на `/`. */
 export default function SiteFooter({ note = 'Все права защищены' }) {
+  const [contactOpen, setContactOpen] = useState(false)
+  const contactTrigger = useRef(null)
+
+  const closeContact = () => {
+    setContactOpen(false)
+    contactTrigger.current?.focus()
+  }
+
   return (
     <footer className="site-footer">
       <div className="site-footer__inner">
@@ -44,6 +54,16 @@ export default function SiteFooter({ note = 'Все права защищены'
                       <Link to={link.to} className="site-footer__link">
                         {link.label}
                       </Link>
+                    ) : link.action === 'contact' ? (
+                      <button
+                        type="button"
+                        ref={contactTrigger}
+                        className="site-footer__link site-footer__link--button"
+                        aria-haspopup="dialog"
+                        onClick={() => setContactOpen(true)}
+                      >
+                        {link.label}
+                      </button>
                     ) : (
                       <a href={link.href} className="site-footer__link">
                         {link.label}
@@ -61,6 +81,7 @@ export default function SiteFooter({ note = 'Все права защищены'
           <span>{note}</span>
         </div>
       </div>
+      {contactOpen && <ContactDialog onClose={closeContact} />}
     </footer>
   )
 }
