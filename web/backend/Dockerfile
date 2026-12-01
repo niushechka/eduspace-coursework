@@ -41,3 +41,6 @@ COPY --chown=node:node test ./test
 HEALTHCHECK NONE
 ENTRYPOINT []
 CMD ["npm", "test"]
+
+# ---- Стадия по умолчанию — боевой образ (так собирает Render и обычный docker build); тесты — через --target test / compose profile test
+FROM runtime AS production
