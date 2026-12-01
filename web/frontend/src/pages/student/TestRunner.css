@@ -56,7 +56,7 @@
   width: min(460px, 100%);
   padding: 24px;
   background: var(--pal);
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--truffle-line);
   border-radius: var(--radius-card);
 }
 
@@ -153,8 +153,8 @@
   display: flex;
   flex-direction: column;
   padding: 24px;
-  background: transparent;
-  border-left: 1px solid var(--surface-border);
+  background: var(--paper);
+  border-left: 1px solid var(--line);
 }
 
 .runner__grid {
@@ -242,7 +242,7 @@
 
   .runner__aside {
     border-left: none;
-    border-top: 1px solid var(--surface-border);
+    border-top: 1px solid var(--line);
   }
 
   .runner__bar {

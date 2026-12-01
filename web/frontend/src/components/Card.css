@@ -1,10 +1,5 @@
 .card {
-  background: transparent;
-  border: 1px solid var(--surface-border);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
-}
-
-/* Вложенная карточка: остаётся только внешняя рамка */
-.card .card {
-  border: none;
 }

@@ -11,12 +11,13 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 28px;
   overflow: hidden;
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
 
 .gb__stat {
   padding: 20px;
+  background: var(--paper);
 }
 
 .gb__stat + .gb__stat {

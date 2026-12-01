@@ -1,8 +1,8 @@
 .course-card {
   display: flex;
   flex-direction: column;
-  background: transparent;
-  border: 1px solid var(--surface-border);
+  background: var(--paper);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
   overflow: hidden;
 }

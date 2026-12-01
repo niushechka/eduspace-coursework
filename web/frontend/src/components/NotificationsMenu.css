@@ -55,7 +55,7 @@
   max-width: calc(100vw - 32px);
   color: var(--abyss);
   background: var(--paper);
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
 

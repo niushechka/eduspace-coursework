@@ -118,9 +118,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
-  background: transparent;
+  background: var(--paper);
 }
 
 .attach__item {

@@ -16,7 +16,7 @@
   overflow-y: auto;
   color: var(--abyss);
   background: var(--pal);
-  border: 1px solid var(--surface-border);
+  border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
 
@@ -39,7 +39,7 @@
   padding: 10px 14px;
   list-style: none;
   font-size: 15px;
-  background: transparent;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-block);
 }
