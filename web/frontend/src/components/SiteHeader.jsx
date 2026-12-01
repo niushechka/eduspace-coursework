@@ -36,7 +36,7 @@ export default function SiteHeader() {
         <Logo to="/" />
         <nav className="site-header__nav" aria-label="Основная навигация">
           <Link to="/catalog">Каталог курсов</Link>
-          <Link to="/register?role=teacher">Преподавателям</Link>
+          <Link to="/register?role=teacher">Преподаватели</Link>
           <Link to="/certificates">Сертификаты</Link>
         </nav>
         <div className="site-header__actions">
