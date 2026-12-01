@@ -18,11 +18,6 @@
   cursor: pointer;
 }
 
-.user-menu__trigger:hover,
-.user-menu__trigger[aria-expanded='true'] {
-  background: var(--soft);
-}
-
 .user-menu__trigger:focus-visible {
   outline: 2px solid var(--flame);
   outline-offset: 2px;
@@ -47,17 +42,6 @@
   white-space: nowrap;
 }
 
-/* На тёмной шапке --soft светлый: при hover/open имя становится --abyss, иначе его не видно */
-.user-menu__trigger:hover .user-menu__name,
-.user-menu__trigger[aria-expanded='true'] .user-menu__name {
-  color: var(--abyss);
-}
-
-.user-menu__trigger:hover .user-menu__role,
-.user-menu__trigger[aria-expanded='true'] .user-menu__role {
-  color: var(--muted);
-}
-
 .user-menu__caret {
   display: inline-flex;
   flex-shrink: 0;
@@ -67,11 +51,6 @@
 
 .user-menu__caret svg {
   display: block;
-}
-
-.user-menu__trigger:hover .user-menu__caret,
-.user-menu__trigger[aria-expanded='true'] .user-menu__caret {
-  color: var(--muted);
 }
 
 .user-menu__trigger[aria-expanded='true'] .user-menu__caret {

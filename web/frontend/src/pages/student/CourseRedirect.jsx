@@ -12,12 +12,12 @@ export default function CourseRedirect() {
   const { courses: catalogCourses, loading: catalogLoading } = useCatalog()
 
   const numericId = /^\d+$/.test(String(courseId ?? '')) ? Number(courseId) : null
+  const enrollmentStatus = numericId ? data.enrollments?.[numericId]?.uiStatus ?? null : null
   const [detailState, setDetailState] = useState({ id: null, detail: null, errorCode: '' })
 
   useEffect(() => {
     if (!numericId || studentLoading) return undefined
-    const enrollment = data.enrollments?.[numericId]
-    if (!enrollment || enrollment.uiStatus !== 'enrolled') return undefined
+    if (enrollmentStatus !== 'enrolled') return undefined
     let active = true
     loadCourseDetail(numericId)
       .then((detail) => {
@@ -29,7 +29,7 @@ export default function CourseRedirect() {
     return () => {
       active = false
     }
-  }, [numericId, studentLoading, data.enrollments, loadCourseDetail])
+  }, [numericId, studentLoading, enrollmentStatus, loadCourseDetail])
 
   // Если передали строковый slug (например, из старого уведомления), ищем id курса
   if (!numericId) {

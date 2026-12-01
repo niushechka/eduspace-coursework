@@ -9,5 +9,7 @@
 
 services:
   api:
+    environment:
+      API_RATE_MAX: ${API_RATE_MAX:-3000}
     ports:
       - "127.0.0.1:4000:4000"

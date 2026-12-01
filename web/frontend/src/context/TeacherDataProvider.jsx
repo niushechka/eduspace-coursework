@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as teacherApi from '../api/teacher'
 import { invalidateCatalogCache } from '../api/useCatalog'
 import { TeacherDataContext } from './TeacherDataContext'
@@ -163,11 +163,29 @@ export default function TeacherDataProvider({ children }) {
     }
   }, [teacherKey])
 
+  const courseDetailsRef = useRef({ key: null, map: {} })
+  const courseStudentsRef = useRef({ key: null, map: {} })
+  useEffect(() => {
+    courseDetailsRef.current = { key: teacherKey, map: data.courseDetails }
+  }, [teacherKey, data.courseDetails])
+  useEffect(() => {
+    courseStudentsRef.current = { key: teacherKey, map: data.courseStudents }
+  }, [teacherKey, data.courseStudents])
+
   const loadCourse = useCallback(
     async (courseId, { force = false } = {}) => {
       const id = Number(courseId)
-      if (!force && data.courseDetails[id]) return data.courseDetails[id]
+      const cached =
+        courseDetailsRef.current.key === teacherKey ? courseDetailsRef.current.map[id] : undefined
+      if (!force && cached) return cached
       const detail = await teacherApi.getCourse(id)
+      courseDetailsRef.current = {
+        key: teacherKey,
+        map: {
+          ...(courseDetailsRef.current.key === teacherKey ? courseDetailsRef.current.map : {}),
+          [id]: detail,
+        },
+      }
       setState((prev) => {
         if (prev.key !== teacherKey) return prev
         return {
@@ -180,14 +198,23 @@ export default function TeacherDataProvider({ children }) {
       })
       return detail
     },
-    [teacherKey, data.courseDetails],
+    [teacherKey],
   )
 
   const loadCourseStudents = useCallback(
     async (courseId, { force = false } = {}) => {
       const id = Number(courseId)
-      if (!force && data.courseStudents[id]) return data.courseStudents[id]
+      const cached =
+        courseStudentsRef.current.key === teacherKey ? courseStudentsRef.current.map[id] : undefined
+      if (!force && cached) return cached
       const res = await teacherApi.getCourseStudents(id)
+      courseStudentsRef.current = {
+        key: teacherKey,
+        map: {
+          ...(courseStudentsRef.current.key === teacherKey ? courseStudentsRef.current.map : {}),
+          [id]: res,
+        },
+      }
       setState((prev) => {
         if (prev.key !== teacherKey) return prev
         return {
@@ -200,7 +227,7 @@ export default function TeacherDataProvider({ children }) {
       })
       return res
     },
-    [teacherKey, data.courseStudents],
+    [teacherKey],
   )
 
   const createCourse = useCallback(

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as studentApi from '../api/student'
 import { StudentDataContext } from './StudentDataContext'
 import { useAuth } from './useAuth'
@@ -105,12 +105,26 @@ export default function StudentDataProvider({ children }) {
   const loading = Boolean(studentKey) && !ready
   const error = ready ? state.error : ''
 
+  const courseDetailsRef = useRef({ key: null, map: {} })
+  useEffect(() => {
+    courseDetailsRef.current = { key: studentKey, map: data.courseDetails }
+  }, [studentKey, data.courseDetails])
+
   const loadCourseDetail = useCallback(
     async (courseId, { force = false } = {}) => {
       if (!studentKey) return null
       const id = Number(courseId)
-      if (!force && data.courseDetails[id]) return data.courseDetails[id]
+      const cached =
+        courseDetailsRef.current.key === studentKey ? courseDetailsRef.current.map[id] : undefined
+      if (!force && cached) return cached
       const detail = await studentApi.getCourse(id)
+      courseDetailsRef.current = {
+        key: studentKey,
+        map: {
+          ...(courseDetailsRef.current.key === studentKey ? courseDetailsRef.current.map : {}),
+          [id]: detail,
+        },
+      }
       setState((prev) => {
         if (prev.key !== studentKey) return prev
         return {
@@ -123,7 +137,7 @@ export default function StudentDataProvider({ children }) {
       })
       return detail
     },
-    [studentKey, data.courseDetails],
+    [studentKey],
   )
 
   const requestEnrollment = useCallback(

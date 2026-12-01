@@ -33,7 +33,9 @@ async function parseErrorResponse(response) {
   const fallback =
     response.status === 413
       ? 'Суммарный размер файлов превышает ограничение сервера.'
-      : 'Ошибка сервера. Попробуйте позже.'
+      : response.status === 429
+        ? 'Слишком много запросов. Попробуйте позже.'
+        : 'Ошибка сервера. Попробуйте позже.'
   throw new ApiError(
     response.status,
     error?.code ?? 'HTTP_ERROR',
@@ -140,12 +142,27 @@ async function runWithAuth(runner, path, options = {}) {
   }
 }
 
+const inflightGets = new Map()
+
 /**
  * Запрос к API. По умолчанию с Bearer-токеном; при 401 один раз обновляет токен и повторяет запрос.
  * Если обновить не удалось — вызывает onSessionLost (выход на /login).
  * `auth: false` — без токена и без повтора (вход, регистрация).
+ * Параллельные GET одного URL делят один in-flight промис (дедупликация).
+ * HTTP 429 не ретраится автоматически, чтобы не создавать шторм запросов.
  */
 export function request(path, options = {}) {
+  const method = (options.method ?? 'GET').toUpperCase()
+  if (method === 'GET' && options.dedupe !== false) {
+    const key = `${options.auth === false ? 'pub' : 'auth'}:${path}`
+    const existing = inflightGets.get(key)
+    if (existing) return existing
+    const pending = runWithAuth(rawRequest, path, options).finally(() => {
+      inflightGets.delete(key)
+    })
+    inflightGets.set(key, pending)
+    return pending
+  }
   return runWithAuth(rawRequest, path, options)
 }
 

@@ -60,7 +60,7 @@ export function useCatalog() {
       void run()
     }
     listeners.add(onInvalidate)
-    void run()
+    if (!cache) void run()
     return () => {
       active = false
       listeners.delete(onInvalidate)

@@ -69,26 +69,29 @@ export default function LessonPage() {
   const undoRef = useRef(null)
   const focusNext = useRef(null)
 
-  const loadAll = useCallback(async () => {
-    if (!numCourseId || !numLessonId) return
-    const [courseRes, lessonRes] = await Promise.allSettled([
-      loadCourseDetail(numCourseId, { force: true }),
-      studentApi.getLesson(numLessonId),
-    ])
-    setState({
-      key: `${numCourseId}:${numLessonId}`,
-      courseView: courseRes.status === 'fulfilled' ? courseRes.value : null,
-      courseError: courseRes.status === 'rejected' ? courseRes.reason : null,
-      lessonData: lessonRes.status === 'fulfilled' ? lessonRes.value : null,
-      lessonError: lessonRes.status === 'rejected' ? lessonRes.reason : null,
-    })
-  }, [numCourseId, numLessonId, loadCourseDetail])
+  const loadAll = useCallback(
+    async ({ forceCourse = true } = {}) => {
+      if (!numCourseId || !numLessonId) return
+      const [courseRes, lessonRes] = await Promise.allSettled([
+        loadCourseDetail(numCourseId, { force: forceCourse }),
+        studentApi.getLesson(numLessonId),
+      ])
+      setState({
+        key: `${numCourseId}:${numLessonId}`,
+        courseView: courseRes.status === 'fulfilled' ? courseRes.value : null,
+        courseError: courseRes.status === 'rejected' ? courseRes.reason : null,
+        lessonData: lessonRes.status === 'fulfilled' ? lessonRes.value : null,
+        lessonError: lessonRes.status === 'rejected' ? lessonRes.reason : null,
+      })
+    },
+    [numCourseId, numLessonId, loadCourseDetail],
+  )
 
   useEffect(() => {
     if (!requestKey) return undefined
     let active = true
     Promise.allSettled([
-      loadCourseDetail(numCourseId, { force: true }),
+      loadCourseDetail(numCourseId),
       studentApi.getLesson(numLessonId),
     ]).then(([courseRes, lessonRes]) => {
       if (!active) return
@@ -158,7 +161,7 @@ export default function LessonPage() {
           <div className="lesson-locked">
             <h1 className="lesson__title">Не удалось загрузить урок</h1>
             <p className="lesson-locked__text">{err?.message ?? 'Попробуйте обновить страницу.'}</p>
-            <Button kind="secondary" onClick={loadAll}>
+            <Button kind="secondary" onClick={() => loadAll({ forceCourse: true })}>
               Повторить
             </Button>
           </div>
@@ -198,7 +201,7 @@ export default function LessonPage() {
           ? `Урок отмечен пройденным. Курс завершён, выдан сертификат № ${res.certificate}`
           : 'Урок отмечен пройденным',
       )
-      await loadAll()
+      await loadAll({ forceCourse: false })
     } catch (err) {
       focusNext.current = null
       setActionError(err instanceof Error ? err.message : 'Не удалось сохранить прогресс')
@@ -215,7 +218,7 @@ export default function LessonPage() {
     try {
       await unmarkLessonDone(numLessonId)
       setAnnounce('Отметка «пройден» снята, прогресс курса пересчитан')
-      await loadAll()
+      await loadAll({ forceCourse: false })
     } catch (err) {
       focusNext.current = null
       setActionError(err instanceof Error ? err.message : 'Нельзя отменить отметку')
