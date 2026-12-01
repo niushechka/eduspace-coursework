@@ -15,6 +15,8 @@ import './CabinetLayout.css'
  * menu: [{ label, to, count?, isActive?(pathname) }]
  * user: { name, roleLabel, avatarUrl? }
  * extraUserLinks: [{ label, to }] — пункты выпадающего меню пользователя после «Профиля»
+ * bare: только шапка и навигация; содержимое на всю ширину, без обёртки <main> и подвала
+ *   (страница сама отвечает за них, например плеер урока)
  * notifications: { items, onReadAll } — необязательно
  * search: { placeholder, index } — необязательно; index — из buildIndex() (utils/cabinetSearch),
  *   раздаётся потомкам через CabinetSearchContext (страница /search); по Enter — переход на /search?q=...
@@ -26,6 +28,7 @@ export default function CabinetLayout({
   extraUserLinks,
   notifications,
   search,
+  bare = false,
   children,
 }) {
   const { pathname } = useLocation()
@@ -83,13 +86,21 @@ export default function CabinetLayout({
         </nav>
       </header>
 
-      <main className="cabinet__main">
+      {bare ? (
         <CabinetSearchContext.Provider value={search?.index ?? null}>
           {children}
         </CabinetSearchContext.Provider>
-      </main>
+      ) : (
+        <>
+          <main className="cabinet__main">
+            <CabinetSearchContext.Provider value={search?.index ?? null}>
+              {children}
+            </CabinetSearchContext.Provider>
+          </main>
 
-      <SiteFooter note={user.roleLabel} />
+          <SiteFooter note={user.roleLabel} />
+        </>
+      )}
     </div>
   )
 }

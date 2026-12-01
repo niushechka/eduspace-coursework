@@ -85,7 +85,7 @@
   line-height: 1.7;
   color: var(--pal);
   background: var(--abyss);
-  border-radius: var(--radius);
+  border-radius: var(--radius-block);
   overflow-x: auto;
 }
 

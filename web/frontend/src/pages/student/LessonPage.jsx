@@ -6,11 +6,23 @@ import Eyebrow from '../../components/Eyebrow'
 import ProgressBar from '../../components/ProgressBar'
 import { useStudentData } from '../../context/useStudentData'
 import { continuePath, flattenModules, itemPath } from '../../utils/learning'
+import SiteFooter from '../../components/SiteFooter'
+import StudentLayout from '../../components/StudentLayout'
 import NotFoundPage from '../NotFoundPage'
 import CourseTree from './CourseTree'
 import LessonDoneStatus from './LessonDoneStatus'
 import LessonVideo from './LessonVideo'
 import './LessonPage.css'
+
+/** Шапка кабинета и подвал сайта вокруг плеера урока; плеер занимает всё свободное место между ними. */
+function PlayerShell({ children }) {
+  return (
+    <StudentLayout bare>
+      <div className="player">{children}</div>
+      <SiteFooter />
+    </StudentLayout>
+  )
+}
 
 /** Подсветка простого кода: комментарии приглушены, print — акцентом. */
 function CodeLine({ line }) {
@@ -131,7 +143,7 @@ export default function LessonPage() {
 
   if (state.courseError?.code === 'COURSE_BLOCKED' || state.lessonError?.code === 'COURSE_BLOCKED') {
     return (
-      <div className="player">
+      <PlayerShell>
         <header className="player__bar">
           <Link to="/my-courses" className="player__back">
             ← К курсам
@@ -144,19 +156,14 @@ export default function LessonPage() {
             <Button to="/my-courses">К моим курсам</Button>
           </div>
         </main>
-      </div>
+      </PlayerShell>
     )
   }
 
   if ((state.courseError || state.lessonError) && state.lessonError?.code !== 'MODULE_LOCKED') {
     const err = state.lessonError ?? state.courseError
     return (
-      <div className="player">
-        <header className="player__bar">
-          <Link to="/dashboard" className="player__back">
-            ← В кабинет
-          </Link>
-        </header>
+      <PlayerShell>
         <main className="player__main">
           <div className="lesson-locked">
             <h1 className="lesson__title">Не удалось загрузить урок</h1>
@@ -166,7 +173,7 @@ export default function LessonPage() {
             </Button>
           </div>
         </main>
-      </div>
+      </PlayerShell>
     )
   }
 
@@ -230,11 +237,8 @@ export default function LessonPage() {
   const blocks = lesson ? parseLessonBlocks(lesson.content) : []
 
   return (
-    <div className="player">
+    <PlayerShell>
       <header className="player__bar">
-        <Link to="/dashboard" className="player__back">
-          ← В кабинет
-        </Link>
         <span className="player__course">{course.title}</span>
         <div className="player__progress">
           <Eyebrow color="var(--footer-text)">
@@ -343,6 +347,6 @@ export default function LessonPage() {
           )}
         </main>
       </div>
-    </div>
+    </PlayerShell>
   )
 }

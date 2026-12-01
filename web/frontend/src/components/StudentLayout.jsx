@@ -11,7 +11,7 @@ const inCourse = (pathname, segment) =>
   new RegExp(`^/courses/[^/]+/${segment}(/|$)`).test(pathname)
 
 /** Кабинет студента: общий каркас с меню роли «Студент». */
-export default function StudentLayout({ children }) {
+export default function StudentLayout({ bare = false, children }) {
   const { user, logout, avatarUrl } = useAuth()
   const { data, readNotifications } = useStudentData()
   const navigate = useNavigate()
@@ -50,6 +50,7 @@ export default function StudentLayout({ children }) {
   return (
     <CabinetLayout
       menu={menu}
+      bare={bare}
       user={{
         name: `${user.firstName} ${user.lastName}`,
         roleLabel: 'Студент',
