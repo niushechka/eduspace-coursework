@@ -20,8 +20,6 @@ import { formatDateTime } from '../../utils/proctoring'
 import NotFoundPage from '../NotFoundPage'
 import './HomeworkPage.css'
 
-const legend = ['none', 'review', 'rework', 'accepted']
-
 export default function HomeworkPage() {
   const { courseId, hwId } = useParams()
   return <HomeworkScreen key={`${courseId}/${hwId}`} courseId={courseId} hwId={hwId} />
@@ -435,17 +433,6 @@ function HomeworkScreen({ courseId, hwId }) {
                 })}
               </ol>
             )}
-
-            <Card className="hw__legend" style={{ background: 'transparent' }}>
-              <Eyebrow>Статусы работы</Eyebrow>
-              <div className="hw__legend-list">
-                {legend.map((key) => (
-                  <Tag key={key} tone={hwStatusMeta[key].tone}>
-                    {hwStatusMeta[key].label}
-                  </Tag>
-                ))}
-              </div>
-            </Card>
           </div>
         </div>
       )}
