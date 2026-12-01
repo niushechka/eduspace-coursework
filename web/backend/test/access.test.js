@@ -184,6 +184,25 @@ describe('кабинет преподавателя: редактор курса
     assert.deepEqual(hwOk.body.item.accept, ['.pdf', '.docx'])
     assert.equal((await client.patch(`/api/teacher/homeworks/${hw.body.item.id}`, { max: 101 }, { token: teacher })).status, 400)
 
+    // форматы ответа: по умолчанию все категории, преподаватель выбирает ключи из каталога, минимум одна
+    const ALL = ['text_field', 'document', 'image', 'spreadsheet', 'presentation', 'archive', 'code']
+    assert.deepEqual(hw.body.item.answerFormats, ALL)
+    const hwUrl = `/api/teacher/homeworks/${hw.body.item.id}`
+    const images = await client.patch(hwUrl, { answerFormats: ['image'] }, { token: teacher })
+    assert.deepEqual(images.body.item.answerFormats, ['image'])
+    for (const bad of [[], ['link'], ['text'], ['file'], 'image', ['image', 5], ['Image']]) {
+      const res = await client.patch(hwUrl, { answerFormats: bad }, { token: teacher })
+      assert.equal(res.status, 400, JSON.stringify(bad))
+      assert.ok(res.body.error.fields.answerFormats)
+    }
+    const dedup = await client.patch(hwUrl, { answerFormats: ['code', 'document', 'code', 'text_field'] }, { token: teacher })
+    assert.deepEqual(dedup.body.item.answerFormats, ['text_field', 'document', 'code'], 'без повторов, в каноническом порядке')
+    const archiveHw = await client.post(`/api/teacher/modules/${moduleId}/homeworks`, { answerFormats: ['archive'] }, { token: teacher })
+    assert.deepEqual(archiveHw.body.item.answerFormats, ['archive'])
+    assert.equal((await client.post(`/api/teacher/modules/${moduleId}/homeworks`, { answerFormats: [] }, { token: teacher })).status, 400)
+    // черновик для проверки не нужен — иначе он блокирует публикацию ниже
+    assert.equal((await client.delete(`/api/teacher/homeworks/${archiveHw.body.item.id}`, { token: teacher })).status, 204)
+
     // тест: вопросы с валидацией, зачёт в баллах (passScore) пересчитывается в проценты
     const test = await client.post(`/api/teacher/modules/${moduleId}/tests`, { title: 'Тест' }, { token: teacher })
     const testId = test.body.item.id

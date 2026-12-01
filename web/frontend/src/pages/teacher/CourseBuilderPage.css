@@ -199,6 +199,42 @@
   flex: 0 0 170px;
 }
 
+.editor__formats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.editor__formats legend {
+  padding: 0;
+  margin-bottom: 8px;
+}
+
+.editor__formats-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 16px;
+  color: var(--abyss);
+}
+
+.editor__format {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.editor__format-ext {
+  font-size: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .editor__actions {
   display: flex;
   flex-wrap: wrap;
@@ -308,12 +344,6 @@
 
 .option-row .check {
   flex-shrink: 0;
-}
-
-.option-row__right {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--blue);
 }
 
 .option-row__remove {

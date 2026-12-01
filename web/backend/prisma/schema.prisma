@@ -247,18 +247,19 @@ model Certificate {
 // ------------------------------------------------------------------ Домашние задания
 
 model Homework {
-  id           Int       @id @default(autoincrement())
-  courseId     Int       @map("course_id")
-  moduleId     Int?      @map("module_id")
-  title        String    @db.VarChar(200)
-  description  String?   @db.Text
-  deadline     DateTime? @db.Timestamptz(6)
-  maxScore     Int       @default(100) @map("max_score")
-  orderIndex   Int       @default(0) @map("order_index")
-  requirements String[]  @default([]) // список требований к работе (отдельные пункты)
-  accept       String[]  @default([]) // допустимые расширения сдаваемых файлов (пусто — общий список)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id            Int       @id @default(autoincrement())
+  courseId      Int       @map("course_id")
+  moduleId      Int?      @map("module_id")
+  title         String    @db.VarChar(200)
+  description   String?   @db.Text
+  deadline      DateTime? @db.Timestamptz(6)
+  maxScore      Int       @default(100) @map("max_score")
+  orderIndex    Int       @default(0) @map("order_index")
+  requirements  String[]  @default([]) // список требований к работе (отдельные пункты)
+  accept        String[]  @default([]) // допустимые расширения сдаваемых файлов (пусто — общий список)
+  answerFormats String[]  @default(["text_field", "document", "image", "spreadsheet", "presentation", "archive", "code"]) @map("answer_formats") // категории ответа студента: text_field (текст в поле) и файловые document|image|spreadsheet|presentation|archive|code (расширения — в services/answerFormats.js); минимум одна
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   course      Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
   module      CourseModule? @relation(fields: [moduleId], references: [id], onDelete: Cascade)

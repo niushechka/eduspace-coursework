@@ -5,6 +5,7 @@ import express, { Router } from 'express'
 import { badRequest, conflict, forbidden, notFound } from '../errors.js'
 import { toId } from '../validation.js'
 import { requireCourseAccess, requireStudentEnrollment } from '../services/access.js'
+import { assertFormatsAllowed, homeworkExtensions, homeworkFormats, TEXT_FIELD } from '../services/answerFormats.js'
 import {
   finalizeAttempt, hasPassedTest, isExpired, notifyViolation, questionInclude,
   selectedMap, toAttemptQuestions, toAttemptSummary, toViolationDto,
@@ -14,7 +15,7 @@ import {
   lastSubmission, loadStructure, loadStudentState, syncCompletion, toUiSubmissionStatus, SUBMISSION_STATUS_LABEL,
 } from '../services/curriculum.js'
 import { courseInclude, toCourseDto } from '../services/dto.js'
-import { ALLOWED_EXTENSIONS, MAX_FILES, MAX_FILE_MB, parseUploadedFiles, toAttachmentDto } from '../services/files.js'
+import { MAX_FILES, MAX_FILE_MB, parseUploadedFiles, toAttachmentDto } from '../services/files.js'
 import { fullName, notify, toNotificationDto } from '../services/notifications.js'
 import { INVALID_REASON, INVALID_STATUS_LABEL, INVALIDATING_TYPES, VIOLATION_TYPES, normalizeViolationType } from '../services/scoring.js'
 import { submissionInclude, toSubmissionDto } from '../services/submissions.js'
@@ -338,7 +339,7 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
       left: Math.max(0, test.maxAttempts - used),
       passed: counted.some((a) => a.passed),
       best: best ? toAttemptSummary(best, test, { forStudent: true }) : null,
-      canStart: test.questions.length > 0 && used < test.maxAttempts,
+      canStart: test.questions.length > 0 && used < test.maxAttempts && !counted.some((a) => a.passed),
     })
   })
 
@@ -361,6 +362,11 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
         })
       }
       await finalizeAttempt(prisma, open.id, { timedOut: true })
+    }
+
+    // тест уже сдан (есть зачтённая действительная попытка) — пересдача не предусмотрена
+    if (await hasPassedTest(prisma, req.user.id, test.id)) {
+      throw conflict('Тест уже пройден — повторное прохождение недоступно', undefined, 'TEST_ALREADY_PASSED')
     }
 
     const previous = await prisma.testAttempt.aggregate({
@@ -549,7 +555,8 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
     due: h.deadline,
     max: h.maxScore,
     requirements: h.requirements,
-    accept: (h.accept.length > 0 ? h.accept.map((e) => e.replace(/^\./, '')) : ALLOWED_EXTENSIONS).map((e) => `.${e}`),
+    answerFormats: homeworkFormats(h),
+    accept: homeworkExtensions(h).map((e) => `.${e}`),
     maxSizeMb: MAX_FILE_MB,
     maxFiles: MAX_FILES,
     ...extra,
@@ -599,8 +606,26 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
 
     const content = typeof req.body?.content === 'string' ? req.body.content.trim() : ''
     if (content.length > 5000) throw badRequest('Комментарий слишком длинный', { content: 'Не более 5000 символов' })
-    const files = req.body?.files === undefined ? [] : parseUploadedFiles(req.body.files, { extraAllowed: homework.accept })
-    if (!content && files.length === 0) throw badRequest('Прикрепите файл или добавьте комментарий', { files: 'Нужен хотя бы один файл' })
+    // формат ответа должен быть разрешён преподавателем для этого задания
+    const sentFiles = req.body?.files !== undefined && !(Array.isArray(req.body.files) && req.body.files.length === 0)
+    const fileNames = Array.isArray(req.body?.files) ? req.body.files.map((f) => f?.name) : []
+    assertFormatsAllowed(homework, { hasText: content.length > 0, hasFiles: sentFiles, fileNames })
+    // расширения проверены по категориям выше; собственный список accept ДЗ (если задан) сужает выбор ещё сильнее
+    const files =
+      req.body?.files === undefined
+        ? []
+        : parseUploadedFiles(req.body.files, {
+            extraAllowed: homework.accept.length > 0 ? homework.accept : homeworkExtensions(homework),
+          })
+    if (!content && files.length === 0) {
+      const formats = homeworkFormats(homework)
+      if (formats.length === 1) {
+        throw formats[0] === TEXT_FIELD
+          ? badRequest('Введите текстовый ответ', { content: 'Введите ответ' })
+          : badRequest('Прикрепите файл', { files: 'Нужен хотя бы один файл' })
+      }
+      throw badRequest('Прикрепите файл или добавьте текстовый ответ', { files: 'Нужен хотя бы один файл' })
+    }
 
     const attempt = ((await prisma.submission.aggregate({ where: { homeworkId: id, studentId: req.user.id }, _max: { attempt: true } }))._max.attempt ?? 0) + 1
     const submission = await prisma.$transaction(async (tx) => {

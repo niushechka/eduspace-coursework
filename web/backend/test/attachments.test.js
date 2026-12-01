@@ -1,7 +1,10 @@
 // Вложения ДЗ (хранятся в БД): лимиты, типы, проверка содержимого, доступ.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, beforeEach, describe, it } from 'node:test'
 import { b64, createFixture, createUserInDb, enrollInDb, loginAs, PDF, PNG, startTestServer } from './helpers.js'
+
+const ALL_FORMATS = ['text_field', 'document', 'image', 'spreadsheet', 'presentation', 'archive', 'code']
 
 let ctx
 let f
@@ -181,6 +184,114 @@ describe('файлы сдачи ДЗ', () => {
     assert.equal((await submit({ files: eleven })).body.error.code, 'TOO_MANY_FILES')
     const detail = await client.get(`/api/homeworks/${f.hw1.id}`, { token: student })
     assert.deepEqual(detail.body.homework.accept, ['.py', '.zip'])
+  })
+
+  it('формат ответа по умолчанию: разрешены текст и все файловые категории', async () => {
+    const detail = await client.get(`/api/homeworks/${f.hw1.id}`, { token: student })
+    assert.deepEqual(detail.body.homework.answerFormats, ALL_FORMATS)
+    for (const ext of ['.docx', '.jpeg', '.xlsx', '.pptx', '.7z', '.py']) assert.ok(detail.body.homework.accept.includes(ext), ext)
+    assert.equal((await submit({ content: 'Только текст' })).status, 201)
+    assert.equal((await submit({ files: [file('only.txt', b64('x'))] })).status, 201)
+    assert.equal((await submit({ files: [file('calc.py', b64('print(1)'))] })).status, 201, 'исходники принимаются без accept')
+    assert.equal((await submit({ files: [file('data.csv', b64('a;b'))] })).status, 201)
+  })
+
+  it('ДЗ с категориями файлов: расширение должно входить в разрешённые, MIME клиента не учитывается', async () => {
+    await ctx.prisma.homework.update({ where: { id: f.hw1.id }, data: { answerFormats: ['document', 'image'] } })
+    const detail = await client.get(`/api/homeworks/${f.hw1.id}`, { token: student })
+    assert.deepEqual(detail.body.homework.answerFormats, ['document', 'image'])
+    assert.deepEqual(detail.body.homework.accept, ['.docx', '.doc', '.txt', '.pdf', '.odt', '.rtf', '.md', '.jpeg', '.jpg', '.png', '.gif', '.webp'])
+
+    const zip = await submit({ files: [file('work.zip', b64('PK\u0003\u0004zip'))] })
+    assert.equal(zip.status, 400)
+    assert.equal(zip.body.error.code, 'ANSWER_FILE_TYPE_NOT_ALLOWED')
+    assert.match(zip.body.error.message, /\.docx.*\.png/)
+    assert.match(zip.body.error.fields.files, /work\.zip/)
+    // подмена MIME-типа и «двойное» расширение не помогают
+    const spoof = await submit({ files: [{ name: 'x.exe.zip', type: 'application/pdf', data: PDF }] })
+    assert.equal(spoof.body.error.code, 'ANSWER_FILE_TYPE_NOT_ALLOWED')
+    const noExt = await submit({ files: [file('README', b64('x'))] })
+    assert.equal(noExt.body.error.code, 'ANSWER_FILE_TYPE_NOT_ALLOWED')
+    // один неподходящий файл отклоняет всю сдачу
+    const mixed = await submit({ files: [file('ok.pdf'), file('bad.xlsx', b64('x'))] })
+    assert.equal(mixed.body.error.code, 'ANSWER_FILE_TYPE_NOT_ALLOWED')
+    assert.equal(await ctx.prisma.submission.count(), 0, 'отклонённые сдачи не сохраняются')
+
+    // разрешённые: общее для категорий (pdf), регистр расширения не важен, содержимое всё равно проверяется
+    assert.equal((await submit({ files: [file('Отчёт.PDF')] })).status, 201)
+    assert.equal((await submit({ files: [{ name: 'photo.png', data: PNG }] })).status, 201)
+    assert.equal((await submit({ files: [file('fake.png', PDF)] })).body.error.code, 'FILE_CONTENT_MISMATCH')
+  })
+
+  it('собственный список accept ДЗ сужает категории, но не расширяет их', async () => {
+    await ctx.prisma.homework.update({ where: { id: f.hw1.id }, data: { answerFormats: ['document'], accept: ['pdf', 'zip'] } })
+    const detail = await client.get(`/api/homeworks/${f.hw1.id}`, { token: student })
+    assert.deepEqual(detail.body.homework.accept, ['.pdf'])
+    assert.equal((await submit({ files: [file('a.pdf')] })).status, 201)
+    assert.equal((await submit({ files: [file('a.txt', b64('x'))] })).body.error.code, 'FILE_TYPE_NOT_ALLOWED')
+    assert.equal((await submit({ files: [file('a.zip', b64('PK\u0003\u0004'))] })).body.error.code, 'ANSWER_FILE_TYPE_NOT_ALLOWED')
+  })
+
+  it('ДЗ только с текстовым ответом: файлы отклоняются, пустой текст — тоже', async () => {
+    await ctx.prisma.homework.update({ where: { id: f.hw1.id }, data: { answerFormats: ['text_field'] } })
+    const detail = await client.get(`/api/homeworks/${f.hw1.id}`, { token: student })
+    assert.deepEqual(detail.body.homework.answerFormats, ['text_field'])
+    assert.deepEqual(detail.body.homework.accept, [])
+
+    const withFile = await submit({ content: 'Ответ', files: [file('work.txt', b64('x'))] })
+    assert.equal(withFile.status, 400)
+    assert.equal(withFile.body.error.code, 'ANSWER_FORMAT_NOT_ALLOWED')
+    assert.ok(withFile.body.error.fields.files)
+    const onlyFile = await submit({ files: [file('work.txt', b64('x'))] })
+    assert.equal(onlyFile.body.error.code, 'ANSWER_FORMAT_NOT_ALLOWED')
+    assert.equal((await submit({})).status, 400)
+    assert.equal((await ctx.prisma.submission.count()), 0, 'отклонённые сдачи не сохраняются')
+
+    assert.equal((await submit({ content: 'Мой ответ' })).status, 201)
+  })
+
+  it('ДЗ только с файловыми категориями: текстовый ответ отклоняется, подходящий файл принимается', async () => {
+    await ctx.prisma.homework.update({ where: { id: f.hw1.id }, data: { answerFormats: ['document'] } })
+
+    const text = await submit({ content: 'Просто текст' })
+    assert.equal(text.status, 400)
+    assert.equal(text.body.error.code, 'ANSWER_FORMAT_NOT_ALLOWED')
+    assert.ok(text.body.error.fields.content)
+    const both = await submit({ content: 'Комментарий', files: [file('work.txt', b64('x'))] })
+    assert.equal(both.body.error.code, 'ANSWER_FORMAT_NOT_ALLOWED')
+    assert.equal((await ctx.prisma.submission.count()), 0)
+
+    const ok = await submit({ files: [file('work.txt', b64('x'))] })
+    assert.equal(ok.status, 201)
+    assert.equal(ok.body.submission.files.length, 1)
+  })
+
+  it('миграция: text -> text_field, file -> все файловые категории, без повторов и неизвестных ключей', async () => {
+    const sql = readFileSync(new URL('../prisma/migrations/20261201200000_answer_format_categories/migration.sql', import.meta.url), 'utf8')
+      .split('\n').filter((line) => !line.trim().startsWith('--')).join('\n')
+    const statements = sql.split(';').map((s) => s.trim()).filter(Boolean)
+    assert.ok(statements.length >= 2)
+    const cases = [
+      [['text', 'file'], ALL_FORMATS],
+      [['text'], ['text_field']],
+      [['file'], ALL_FORMATS.slice(1)],
+      [['file', 'text', 'file', 'bogus'], ALL_FORMATS],
+      [['bogus'], ALL_FORMATS],
+      [['image', 'text'], ['text_field', 'image']],
+    ]
+    const ids = []
+    for (const [legacy] of cases) {
+      const row = await ctx.prisma.homework.create({ data: { courseId: f.course.id, title: `legacy ${legacy.join()}` } })
+      await ctx.prisma.$executeRawUnsafe(`UPDATE "homeworks" SET "answer_formats" = $1::text[] WHERE id = $2`, legacy, row.id)
+      ids.push(row.id)
+    }
+    for (const statement of statements) await ctx.prisma.$executeRawUnsafe(statement)
+    for (const [i, [, expected]] of cases.entries()) {
+      const row = await ctx.prisma.homework.findUnique({ where: { id: ids[i] } })
+      assert.deepEqual(row.answerFormats, expected, JSON.stringify(cases[i][0]))
+    }
+    const fresh = await ctx.prisma.homework.create({ data: { courseId: f.course.id, title: 'новое' } })
+    assert.deepEqual(fresh.answerFormats, ALL_FORMATS, 'значение по умолчанию обновлено')
   })
 
   it('принятую работу повторно сдать нельзя; закрытый модуль и чужой курс недоступны', async () => {

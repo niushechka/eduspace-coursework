@@ -45,7 +45,9 @@ export async function getHomework(hwId) {
 }
 
 export async function submitHomework(hwId, { content = '', files = [] }) {
-  const data = await api.post(`/api/homeworks/${hwId}/submission`, { content, files })
+  // пустой список файлов не передаём: формат «файл» может быть не разрешён для задания
+  const body = files.length > 0 ? { content, files } : { content }
+  const data = await api.post(`/api/homeworks/${hwId}/submission`, body)
   return data.submission
 }
 

@@ -12,6 +12,7 @@
 //   node prisma/seed.js --reset    -> (или SEED_RESET=true) демо-курсы пересоздаются заново: прогресс студентов в них стирается
 import { pathToFileURL } from 'node:url'
 import { PrismaClient } from '@prisma/client'
+import { DEFAULT_ANSWER_FORMATS } from '../src/services/answerFormats.js'
 import { hashPassword } from '../src/services/password.js'
 import * as D from './seed-data.js'
 
@@ -296,6 +297,7 @@ async function createCourse(prisma, c, { users, categories }) {
             maxScore: item.max ?? def?.max ?? 10,
             requirements: def?.requirements ?? [],
             accept: def ? def.accept.map((e) => e.replace(/^\./, '')) : [],
+            answerFormats: DEFAULT_ANSWER_FORMATS, // как раньше: студент может прислать и текст, и файлы любой категории
           },
         })
         reg.items[item.id] = { type: 'homework', id: row.id, maxScore: row.maxScore }

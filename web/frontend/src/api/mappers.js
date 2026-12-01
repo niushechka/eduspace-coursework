@@ -1,4 +1,5 @@
 // Преобразование ответов API в структуры, удобные для UI.
+import { normalizeFormats } from '../utils/answerFormats'
 import { toDateInputValue } from '../utils/teacher'
 
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
@@ -143,6 +144,7 @@ export function toTeacherItem(item) {
       due: toDateInputValue(item.due),
       description: item.description ?? '',
       max: item.max ?? 10,
+      answerFormats: normalizeFormats(item.answerFormats),
     }
   }
   if (item.type === 'test') {

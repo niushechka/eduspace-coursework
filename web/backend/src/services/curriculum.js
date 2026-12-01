@@ -2,6 +2,7 @@
 // блокировки модулей, «пройден», правило отмены, прогресс, выдача сертификата.
 // Правила повторяют фронтенд (utils/learning.js): модуль открыт, когда в предыдущих модулях
 // пройдены все уроки и тесты; домашние задания на открытие модулей не влияют.
+import { homeworkFormats } from './answerFormats.js'
 import { avgStatus, averageScore, ratio } from './teacherStats.js'
 
 export const ACTIVE_ENROLLMENT = ['active', 'completed']
@@ -33,7 +34,7 @@ export async function loadStructure(prisma, courseId, { includeBlockedLessons = 
     }),
     prisma.homework.findMany({
       where: { courseId },
-      select: { id: true, moduleId: true, title: true, deadline: true, maxScore: true, orderIndex: true },
+      select: { id: true, moduleId: true, title: true, deadline: true, maxScore: true, orderIndex: true, answerFormats: true },
     }),
     prisma.test.findMany({
       where: { courseId },
@@ -51,7 +52,7 @@ export async function loadStructure(prisma, courseId, { includeBlockedLessons = 
     })),
     ...homeworks.map((h) => ({
       type: 'homework', id: h.id, key: `homework:${h.id}`, moduleId: h.moduleId, orderIndex: h.orderIndex,
-      title: h.title, due: h.deadline, max: h.maxScore,
+      title: h.title, due: h.deadline, max: h.maxScore, answerFormats: homeworkFormats(h),
     })),
     ...tests.map((t) => ({
       type: 'test', id: t.id, key: `test:${t.id}`, moduleId: t.moduleId, orderIndex: t.orderIndex,

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import AttachmentsEditor from '../../components/AttachmentsEditor'
 import Button from '../../components/Button'
+import Check from '../../components/Check'
 import Eyebrow from '../../components/Eyebrow'
 import Field from '../../components/Field'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
+import { ANSWER_FORMATS, normalizeFormats } from '../../utils/answerFormats'
 import { validateHomework, validateLesson } from '../../utils/teacher'
 
 /** Общая шапка редактора: подпись типа, название и удаление элемента. */
@@ -122,6 +124,7 @@ export function HomeworkEditor({ item, readOnly, onSave, onDelete }) {
     description: item.description ?? '',
     due: item.due ?? '',
     max: String(item.max ?? 10),
+    answerFormats: normalizeFormats(item.answerFormats),
   })
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -133,10 +136,23 @@ export function HomeworkEditor({ item, readOnly, onSave, onDelete }) {
     setSaved(false)
   }
 
+  const toggleFormat = (format) => (event) => {
+    const checked = event.target.checked
+    setValues((prev) => {
+      const set = new Set(prev.answerFormats)
+      if (checked) set.add(format)
+      else set.delete(format)
+      return { ...prev, answerFormats: ANSWER_FORMATS.map((f) => f.value).filter((v) => set.has(v)) }
+    })
+    setErrors((prev) => ({ ...prev, answerFormats: '', form: '' }))
+    setSaved(false)
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (saving) return
     const nextErrors = validateHomework(values)
+    if (values.answerFormats.length === 0) nextErrors.answerFormats = 'Выберите хотя бы один формат ответа'
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setSaving(true)
@@ -146,6 +162,7 @@ export function HomeworkEditor({ item, readOnly, onSave, onDelete }) {
         description: values.description.trim(),
         due: values.due,
         max: Number(values.max),
+        answerFormats: values.answerFormats,
       })
       setSaved(true)
     } catch (err) {
@@ -155,8 +172,9 @@ export function HomeworkEditor({ item, readOnly, onSave, onDelete }) {
         description: fields.description ?? '',
         due: fields.due ?? '',
         max: fields.max ?? fields.maxScore ?? '',
+        answerFormats: fields.answerFormats ?? '',
         form:
-          !fields.title && !fields.description && !fields.due && !fields.max && !fields.maxScore
+          !fields.title && !fields.description && !fields.due && !fields.max && !fields.maxScore && !fields.answerFormats
             ? err?.message ?? 'Не удалось сохранить задание'
             : '',
       })
@@ -200,6 +218,36 @@ export function HomeworkEditor({ item, readOnly, onSave, onDelete }) {
               error={errors.max}
             />
           </div>
+          <fieldset className="editor__formats" aria-describedby="answer-formats-hint">
+            <legend className="field__label">Формат ответа студента</legend>
+            <div className="editor__formats-list">
+              {ANSWER_FORMATS.map((format) => (
+                <Check
+                  key={format.value}
+                  checked={values.answerFormats.includes(format.value)}
+                  onChange={toggleFormat(format.value)}
+                >
+                  <span className="editor__format">
+                    <span>{format.label}</span>
+                    <span className="editor__format-ext">
+                      {format.extensions.length > 0
+                        ? format.extensions.map((e) => `.${e}`).join(', ')
+                        : 'без файла, ответ вводится в поле'}
+                    </span>
+                  </span>
+                </Check>
+              ))}
+            </div>
+            {errors.answerFormats ? (
+              <span className="field__error" role="alert">
+                {errors.answerFormats}
+              </span>
+            ) : (
+              <span className="field__hint" id="answer-formats-hint">
+                Студент сможет прислать ответ только в выбранных видах. Нужен хотя бы один.
+              </span>
+            )}
+          </fieldset>
         </fieldset>
         {errors.form && (
           <p className="editor__error" role="alert">

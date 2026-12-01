@@ -1,5 +1,6 @@
 // Редактор курса преподавателя: чтение полного дерева курса, валидация полей и порядок элементов.
 import { badRequest } from '../errors.js'
+import { homeworkFormats, parseAnswerFormats } from './answerFormats.js'
 import { LEVELS } from './dto.js'
 import { percentToPoints } from './scoring.js'
 
@@ -104,6 +105,7 @@ export function parseHomeworkFields(body, { create }) {
     }
     data.accept = [...new Set(body.accept.map((e) => e.replace(/^\./, '').toLowerCase()))]
   }
+  if (body.answerFormats !== undefined) data.answerFormats = parseAnswerFormats(body.answerFormats)
   return data
 }
 
@@ -174,7 +176,7 @@ export const itemDto = {
   lesson: (l) => ({ type: 'lesson', id: l.id, key: `lesson:${l.id}`, title: l.title, minutes: l.durationMin, content: l.content ?? '', videoUrl: l.videoUrl, isBlocked: l.isBlocked }),
   homework: (h) => ({
     type: 'homework', id: h.id, key: `homework:${h.id}`, title: h.title, description: h.description ?? '', due: h.deadline, max: h.maxScore,
-    requirements: h.requirements, accept: h.accept.map((e) => `.${e}`),
+    requirements: h.requirements, accept: h.accept.map((e) => `.${e}`), answerFormats: homeworkFormats(h),
   }),
   test: (t) => ({
     type: 'test', id: t.id, key: `test:${t.id}`, title: t.title, description: t.description ?? '', timeLimitMin: t.timeLimitMin,

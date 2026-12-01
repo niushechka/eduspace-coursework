@@ -13,6 +13,7 @@ import SectionTitle from '../../components/SectionTitle'
 import StudentLayout from '../../components/StudentLayout'
 import Tag from '../../components/Tag'
 import { useStudentData } from '../../context/useStudentData'
+import { TEXT_FIELD, describeFileFormats, formatExtensions, normalizeFormats } from '../../utils/answerFormats'
 import { formatSize } from '../../utils/format'
 import { continuePath, flattenModules, formatDeadline, hwStatusMeta } from '../../utils/learning'
 import { formatDateTime } from '../../utils/proctoring'
@@ -68,7 +69,7 @@ function HomeworkScreen({ courseId, hwId }) {
     if (!requestKey) return undefined
     let active = true
     Promise.allSettled([
-      loadCourseDetail(numCourseId, { force: true }),
+      loadCourseDetail(numCourseId),
       studentApi.getHomework(numHwId),
     ]).then(([courseRes, hwRes]) => {
       if (!active) return
@@ -139,16 +140,21 @@ function HomeworkScreen({ courseId, hwId }) {
   const materials = hwData?.materials ?? []
   const accepted = Boolean(hwData?.accepted || status === 'accepted')
 
-  const acceptList = homework.accept ?? ['.pdf', '.zip', '.txt', '.docx']
   const maxSizeMb = homework.maxSizeMb ?? 10
   const maxFiles = homework.maxFiles ?? 10
+  const formats = normalizeFormats(homework.answerFormats)
+  const allowText = formats.includes(TEXT_FIELD)
+  // расширения файловых категорий; сервер может сузить их собственным списком задания
+  const acceptList = homework.accept ?? formatExtensions(formats)
+  const allowFile = acceptList.length > 0
+  const fileTypesText = describeFileFormats(formats, acceptList).join('; ')
 
   const addFiles = (list) => {
     const problems = []
     const next = [...files]
     for (const file of Array.from(list)) {
       const ext = `.${file.name.split('.').pop().toLowerCase()}`
-      if (acceptList.length > 0 && !acceptList.includes(ext)) {
+      if (!acceptList.includes(ext)) {
         problems.push(`«${file.name}»: допустимые форматы — ${acceptList.join(', ')}`)
       } else if (file.size === 0) {
         problems.push(`«${file.name}»: файл пустой`)
@@ -175,8 +181,16 @@ function HomeworkScreen({ courseId, hwId }) {
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (submitting) return
-    if (files.length === 0 && !comment.trim()) {
-      setError('Прикрепите хотя бы один файл или добавьте комментарий')
+    const hasText = allowText && comment.trim().length > 0
+    const hasFiles = allowFile && files.length > 0
+    if (!hasText && !hasFiles) {
+      setError(
+        allowText && allowFile
+          ? 'Прикрепите хотя бы один файл или введите текстовый ответ'
+          : allowFile
+            ? 'Прикрепите хотя бы один файл'
+            : 'Введите текстовый ответ',
+      )
       return
     }
     setSubmitting(true)
@@ -201,11 +215,21 @@ function HomeworkScreen({ courseId, hwId }) {
     }
   }
 
+  const formatParts = [
+    allowText && 'Ответ текстом в поле',
+    allowFile && `${fileTypesText}; до ${maxSizeMb} МБ на файл`,
+  ].filter(Boolean)
   const meta3 = [
     ['Срок сдачи', formatDeadline(homework.due)],
     ['Максимум', `${homework.max} баллов`],
-    ['Формат', `${acceptList.join(' или ')}, до ${maxSizeMb} МБ`],
+    ['Формат ответа', formatParts.join('; ')],
   ]
+  const formatHint =
+    allowText && allowFile
+      ? ''
+      : allowFile
+        ? 'Преподаватель принимает ответ только в виде файла.'
+        : 'Преподаватель принимает ответ только в виде текста.'
 
   const requirements = homework.requirements ?? []
 
@@ -261,6 +285,8 @@ function HomeworkScreen({ courseId, hwId }) {
               <Card>
                 <SectionTitle>Новая попытка</SectionTitle>
                 <form onSubmit={handleSubmit} noValidate>
+                  {formatHint && <p className="hw__empty">{formatHint}</p>}
+                  {allowFile && (
                   <div
                     className={dragging ? 'dropzone dropzone--on' : 'dropzone'}
                     onDragOver={(event) => {
@@ -277,6 +303,7 @@ function HomeworkScreen({ courseId, hwId }) {
                         выберите на компьютере
                       </label>
                     </div>
+                    <div className="dropzone__sub">Допустимые типы: {fileTypesText}</div>
                     <input
                       id={inputId}
                       type="file"
@@ -289,6 +316,7 @@ function HomeworkScreen({ courseId, hwId }) {
                       }}
                     />
                   </div>
+                  )}
 
                   {error && (
                     <p className="hw__error" role="alert">
@@ -296,7 +324,7 @@ function HomeworkScreen({ courseId, hwId }) {
                     </p>
                   )}
 
-                  {files.length > 0 && (
+                  {allowFile && files.length > 0 && (
                     <ul className="hw__files" aria-label="Прикреплённые файлы">
                       {files.map((file) => (
                         <li key={file.name}>
@@ -315,14 +343,16 @@ function HomeworkScreen({ courseId, hwId }) {
                     </ul>
                   )}
 
-                  <Field
-                    multiline
-                    className="hw__comment"
-                    label="Комментарий для преподавателя"
-                    placeholder="Что исправлено с прошлой попытки"
-                    value={comment}
-                    onChange={(event) => setComment(event.target.value)}
-                  />
+                  {allowText && (
+                    <Field
+                      multiline
+                      className="hw__comment"
+                      label={allowFile ? 'Текстовый ответ или комментарий' : 'Ваш ответ'}
+                      placeholder={allowFile ? 'Что исправлено с прошлой попытки' : 'Введите ответ на задание'}
+                      value={comment}
+                      onChange={(event) => setComment(event.target.value)}
+                    />
+                  )}
 
                   <div className="hw__submit">
                     <Button type="submit" disabled={submitting}>
@@ -386,7 +416,7 @@ function HomeworkScreen({ courseId, hwId }) {
                         </div>
                       )}
                       {attempt.comment && (
-                        <div className="timeline__comment">Ваш комментарий: {attempt.comment}</div>
+                        <div className="timeline__comment">{allowFile ? 'Ваш комментарий' : 'Ваш ответ'}: {attempt.comment}</div>
                       )}
                       {attempt.feedback && (
                         <div className="feedback">

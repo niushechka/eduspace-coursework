@@ -22,6 +22,10 @@ const MIME = {
   zip: 'application/zip', rar: 'application/vnd.rar', '7z': 'application/x-7z-compressed',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml',
   psd: 'image/vnd.adobe.photoshop', ai: 'application/postscript',
+  gif: 'image/gif', rtf: 'application/rtf',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
 }
 
 /** Файлы, которые безопасно показывать в браузере (inline). SVG и HTML — только скачивание. */
@@ -47,6 +51,11 @@ const SIGNATURES = {
   png: (buf) => startsWith(buf, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   jpg: (buf) => startsWith(buf, [0xff, 0xd8, 0xff]),
   jpeg: (buf) => startsWith(buf, [0xff, 0xd8, 0xff]),
+  gif: (buf) => startsWith(buf, ascii('GIF87a')) || startsWith(buf, ascii('GIF89a')),
+  rtf: (buf) => startsWith(buf, ascii('{\\rtf')),
+  odt: ZIP,
+  ods: ZIP,
+  odp: ZIP,
   webp: (buf) => startsWith(buf, ascii('RIFF')) && startsWith(buf, ascii('WEBP'), 8),
   zip: ZIP,
   docx: ZIP,

@@ -3,6 +3,7 @@ import Button from '../../components/Button'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { useTeacherData } from '../../context/useTeacherData'
 import { useAttachmentCounts } from '../../hooks/useAttachments'
+import { DEFAULT_ANSWER_FORMATS } from '../../utils/answerFormats'
 import { pluralize } from '../../utils/format'
 import { courseItems, typeLabels } from '../../utils/teacher'
 
@@ -61,7 +62,7 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
       const defaults = {
         lesson: { title: 'Новый урок', minutes: 15, content: '' },
         test: { title: 'Новый тест', timeLimitMin: 20, maxAttempts: 3, passScore: 1, showExplanations: true },
-        homework: { title: 'Новое домашнее задание', description: '', max: 10 },
+        homework: { title: 'Новое домашнее задание', description: '', max: 10, answerFormats: DEFAULT_ANSWER_FORMATS },
       }
       const created = await addItem(course.id, moduleId, type, defaults[type])
       onSelect(itemKeyOf(created))
