@@ -1,0 +1,174 @@
+.test__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 32px;
+  align-items: start;
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.rules__item {
+  padding: 16px 20px;
+  background: var(--paper);
+}
+
+.rules__item:nth-child(n + 3) {
+  border-top: 1px solid var(--line);
+}
+
+.rules__item:nth-child(even) {
+  border-left: 1px solid var(--line);
+}
+
+.rules__item dd {
+  margin: 4px 0 0;
+  font-size: 17.5px;
+  font-weight: 600;
+}
+
+.test__text {
+  margin: 20px 0;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--blue);
+}
+
+.test__note {
+  margin: 0 0 18px;
+  font-size: 16px;
+  color: var(--muted);
+}
+
+/* Результат */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.stats__cell {
+  padding: 20px;
+}
+
+.stats__cell + .stats__cell {
+  border-left: 1px solid var(--line);
+}
+
+.stats__cell--dark {
+  background: var(--abyss);
+  color: var(--pal);
+}
+
+.stats__cell--paper {
+  background: var(--paper);
+  color: var(--abyss);
+}
+
+.stats__cell--flame {
+  background: var(--flame);
+  color: var(--abyss);
+}
+
+.stats__cell--truffle {
+  background: var(--truffle);
+  color: var(--pal);
+}
+
+.stats__value {
+  font-size: 26px;
+}
+
+.stats__label {
+  margin-top: 4px;
+  font-size: 15px;
+  opacity: 0.85;
+}
+
+.mistakes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mistake {
+  display: flex;
+  gap: 14px;
+}
+
+.mistake__num {
+  padding-top: 2px;
+  font-size: 14px;
+  color: var(--truffle);
+}
+
+.mistake__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.mistake__q {
+  margin: 0;
+  font-size: 17.5px;
+  font-weight: 600;
+}
+
+.mistake__answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.mistake__wrong {
+  margin-top: 4px;
+  color: var(--truffle);
+  text-decoration: line-through;
+}
+
+.mistake__right {
+  margin-top: 4px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.mistake__explain {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+@media (max-width: 1024px) {
+  .test__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .stats__cell:nth-child(3) {
+    border-left: none;
+  }
+
+  .stats__cell:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 560px) {
+  .mistake__answers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

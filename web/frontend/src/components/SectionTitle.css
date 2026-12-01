@@ -1,0 +1,21 @@
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 14px;
+}
+
+/* Действие справа не должно растягивать строку заголовка */
+.section-title .btn {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.section-title__text {
+  margin: 0;
+  font-size: 20.5px;
+  font-weight: 700;
+  color: var(--abyss);
+}

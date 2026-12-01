@@ -1,0 +1,69 @@
+/* Общие мелочи страниц преподавателя */
+.tbtn {
+  padding: 2px 4px;
+  font-family: var(--font);
+  font-size: 15px;
+  color: var(--blue);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tbtn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.tbtn:disabled {
+  color: var(--oat);
+  cursor: default;
+}
+
+.tbtn--arrow {
+  min-width: 26px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  font-size: 16px;
+  color: var(--abyss);
+  background: var(--flame-soft);
+  border-left: 3px solid var(--flame);
+  border-radius: var(--radius);
+}
+
+.notice--danger {
+  background: var(--truffle-soft);
+  border-left-color: var(--truffle);
+}
+
+.notice--ok {
+  background: var(--blue-soft);
+  border-left-color: var(--blue);
+}
+
+.notice__title {
+  font-weight: 700;
+}
+
+.notice ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}

@@ -1,0 +1,98 @@
+.certificate {
+  margin: 0;
+  padding: 6px;
+  background: var(--pal);
+  border: 1.5px solid var(--abyss);
+  border-radius: var(--radius-card);
+}
+
+.certificate__inner {
+  position: relative;
+  overflow: hidden;
+  padding: 26px 28px;
+  border: 1px solid var(--oat);
+  border-radius: 4px;
+}
+
+.certificate__shape {
+  position: absolute;
+  top: 0;
+}
+
+.certificate__shape--a {
+  right: 0;
+  width: 90px;
+  height: 90px;
+  background: var(--flame);
+}
+
+.certificate__shape--b {
+  right: 90px;
+  width: 40px;
+  height: 50px;
+  background: var(--truffle);
+}
+
+.certificate__label {
+  margin-top: 34px;
+}
+
+.certificate__course {
+  margin-top: 8px;
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--abyss);
+}
+
+.certificate__student {
+  margin-top: 14px;
+  font-size: 17.5px;
+  color: var(--blue);
+}
+
+.certificate__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 26px;
+}
+
+.certificate__meta {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.certificate__teacher {
+  text-align: right;
+}
+
+.certificate__teacher-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--abyss);
+}
+
+.certificate__teacher-role {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .certificate--print,
+  .certificate--print * {
+    visibility: visible;
+  }
+
+  .certificate--print {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+}

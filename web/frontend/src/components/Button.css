@@ -1,0 +1,82 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 0.15s ease, background-color 0.15s ease;
+}
+
+.btn--sm {
+  font-size: 15px;
+  padding: 6px 12px;
+}
+
+.btn--full {
+  width: 100%;
+}
+
+.btn--primary {
+  background: var(--flame);
+  color: var(--abyss);
+}
+
+.btn--primary:hover {
+  filter: brightness(0.96);
+}
+
+.btn--dark {
+  background: var(--abyss);
+  color: var(--pal);
+}
+
+.btn--dark:hover {
+  background: var(--blue);
+}
+
+.btn--secondary {
+  background: transparent;
+  color: var(--abyss);
+  border-color: var(--oat);
+}
+
+.btn--secondary:hover {
+  background: var(--soft);
+}
+
+.btn--danger {
+  background: transparent;
+  color: var(--truffle);
+  border-color: var(--truffle-line);
+}
+
+.btn--danger:hover {
+  background: var(--truffle-soft);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.btn--ghost {
+  background: transparent;
+  color: var(--blue);
+  padding: 10px 8px;
+}
+
+.btn--ghost.btn--sm {
+  padding: 6px;
+}
+
+.btn--ghost:hover {
+  color: var(--abyss);
+}

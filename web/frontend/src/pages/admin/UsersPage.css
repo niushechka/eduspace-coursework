@@ -1,0 +1,38 @@
+.users__gap {
+  height: 20px;
+}
+
+.users__cols,
+.users__cols.alist__head {
+  --cols: minmax(0, 2fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 2fr);
+}
+
+.users__req {
+  --cols: minmax(0, 2fr) minmax(0, 2.4fr) minmax(0, 0.9fr) minmax(0, 1.5fr);
+}
+
+.users__about {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.uedit__name {
+  font-size: 19.5px;
+  font-weight: 700;
+  color: var(--abyss);
+  overflow-wrap: anywhere;
+}
+
+.uedit__hint {
+  margin: -6px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 1400px) {
+  .users__cols,
+  .users__cols.alist__head {
+    --cols: minmax(0, 1.9fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 2.1fr);
+  }
+}

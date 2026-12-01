@@ -1,0 +1,13 @@
+.cats__cols,
+.cats__cols.alist__head {
+  --cols: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.6fr) minmax(0, 1.5fr);
+}
+
+.cats__slug {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.cats__desc {
+  margin-top: 2px;
+}

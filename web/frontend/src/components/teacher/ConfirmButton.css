@@ -1,0 +1,41 @@
+.confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.confirm__question {
+  color: var(--muted);
+}
+
+.confirm__trigger,
+.confirm__btn {
+  padding: 2px 4px;
+  font-family: var(--font);
+  font-size: 15px;
+  color: var(--truffle);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.confirm__trigger:hover,
+.confirm__btn:hover {
+  text-decoration: underline;
+}
+
+.confirm__btn {
+  color: var(--blue);
+}
+
+.confirm__btn--yes {
+  font-weight: 700;
+  color: var(--truffle);
+}
+
+.confirm__trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

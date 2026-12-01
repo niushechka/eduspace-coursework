@@ -1,0 +1,25 @@
+.tag {
+  display: inline-flex;
+  align-self: center;
+  width: fit-content;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.tag--flame {
+  color: var(--flame-text);
+}
+
+.tag--truffle {
+  color: var(--truffle);
+}
+
+.tag--blue {
+  color: var(--blue);
+}
+
+.tag--dark {
+  color: var(--abyss);
+}

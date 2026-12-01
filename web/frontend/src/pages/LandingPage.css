@@ -1,0 +1,296 @@
+.landing {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+}
+
+/* ---------- Hero ---------- */
+.landing__hero {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 56px;
+  align-items: center;
+  padding: 56px var(--gutter) 48px;
+}
+
+.landing__title {
+  margin: 16px 0 18px;
+  font-size: 43px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.8px;
+  color: var(--abyss);
+}
+
+.landing__lead {
+  margin: 0;
+  max-width: 520px;
+  font-size: 19.5px;
+  line-height: 1.55;
+  color: var(--blue);
+}
+
+.landing__cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+
+/* Плитки категорий */
+.landing__tiles {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr;
+  grid-template-rows: 190px 150px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+}
+
+.tile__count {
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.tile__name {
+  margin-top: auto;
+  font-size: 19.5px;
+  font-weight: 700;
+}
+
+.tile__more {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tile--blue    { background: var(--blue);    color: var(--pal);   }
+.tile--blue .tile__more    { color: var(--flame); }
+.tile--oat     { background: var(--oat);     color: var(--abyss); }
+.tile--oat .tile__more     { color: var(--abyss); }
+.tile--flame   { background: var(--flame);   color: var(--abyss); }
+.tile--flame .tile__more   { color: var(--abyss); }
+.tile--truffle { background: var(--truffle); color: var(--pal);   }
+.tile--truffle .tile__more { color: var(--flame); }
+
+.tile:hover {
+  filter: brightness(0.95);
+}
+
+/* ---------- Статистика ---------- */
+.landing__stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0 var(--gutter);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.stat {
+  padding: 22px 0 22px 24px;
+  border-left: 1px solid var(--line);
+}
+
+.stat:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+
+.stat__value {
+  font-size: 28px;
+  color: var(--abyss);
+}
+
+.stat__label {
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+/* ---------- Секции ---------- */
+.landing__section {
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+
+.landing__section--courses {
+  padding-top: 44px;
+  padding-bottom: 20px;
+}
+
+.landing__courses {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+.landing__course-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Как устроено обучение */
+.landing__how {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 56px;
+  align-items: start;
+  padding-top: 36px;
+  padding-bottom: 44px;
+}
+
+.landing__how-text {
+  margin: 0;
+  max-width: 320px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.steps {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 56px;
+  list-style: none;
+}
+
+/* вертикальная линия через центры кружков */
+.steps::before {
+  content: '';
+  position: absolute;
+  left: 17px;
+  top: 18px;
+  bottom: 18px;
+  width: 2px;
+  background: var(--oat);
+}
+
+.step {
+  position: relative;
+  padding-bottom: 28px;
+}
+
+.step:last-child {
+  padding-bottom: 0;
+}
+
+.step__num {
+  position: absolute;
+  left: -56px;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  background: var(--abyss);
+  color: var(--pal);
+}
+
+.step:first-child .step__num {
+  background: var(--flame);
+  color: var(--abyss);
+}
+
+.step__title {
+  padding-top: 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--abyss);
+}
+
+.step__text {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Принципы */
+.landing__principles {
+  scroll-margin-top: 72px; /* запас под шапку, если она станет sticky */
+  padding-top: 8px;
+  padding-bottom: 48px;
+}
+
+.principles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 32px;
+}
+
+.principle__head {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--abyss);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--abyss);
+}
+
+.principle__title {
+  margin: 14px 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--abyss);
+}
+
+.principle__text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* ---------- Адаптив ---------- */
+@media (max-width: 1100px) {
+  .landing__courses,
+  .principles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .landing__hero,
+  .landing__how {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .landing__stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .stat:nth-child(3) {
+    padding-left: 0;
+    border-left: none;
+  }
+
+  .landing__title {
+    font-size: 34px;
+  }
+}
+
+@media (max-width: 560px) {
+  .landing__courses,
+  .principles {
+    grid-template-columns: 1fr;
+  }
+
+  .landing__tiles {
+    grid-template-rows: 150px 130px;
+  }
+}

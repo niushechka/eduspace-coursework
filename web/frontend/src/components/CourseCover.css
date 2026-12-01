@@ -1,0 +1,56 @@
+.cover {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+}
+
+.cover__shape {
+  position: absolute;
+  bottom: 0;
+}
+
+.cover__shape--b {
+  right: 0;
+  width: 42%;
+  height: 62%;
+}
+
+.cover__shape--c {
+  right: 42%;
+  width: 20%;
+  height: 34%;
+}
+
+.cover__label {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+/* a — фон, b/c — геометрические блоки, ink — цвет надписи */
+.cover--0 { background: var(--blue);    color: var(--pal); }
+.cover--0 .cover__shape--b { background: var(--flame); }
+.cover--0 .cover__shape--c { background: var(--abyss); }
+
+.cover--1 { background: var(--oat);     color: var(--abyss); }
+.cover--1 .cover__shape--b { background: var(--truffle); }
+.cover--1 .cover__shape--c { background: var(--pal); }
+
+.cover--2 { background: var(--abyss);   color: var(--pal); }
+.cover--2 .cover__shape--b { background: var(--oat); }
+.cover--2 .cover__shape--c { background: var(--flame); }
+
+.cover--3 { background: var(--truffle); color: var(--pal); }
+.cover--3 .cover__shape--b { background: var(--flame); }
+.cover--3 .cover__shape--c { background: var(--blue); }
+
+.cover--4 { background: var(--pal);     color: var(--abyss); }
+.cover--4 .cover__shape--b { background: var(--blue); }
+.cover--4 .cover__shape--c { background: var(--oat); }
+
+.cover--5 { background: var(--flame);   color: var(--abyss); }
+.cover--5 .cover__shape--b { background: var(--truffle); }
+.cover--5 .cover__shape--c { background: var(--abyss); }

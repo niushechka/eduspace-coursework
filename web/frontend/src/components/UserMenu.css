@@ -1,0 +1,148 @@
+.user-menu {
+  position: relative;
+}
+
+.user-menu__trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  line-height: 1.25;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.user-menu__trigger:hover .user-menu__name {
+  text-decoration: underline;
+}
+
+.user-menu__trigger:focus-visible {
+  outline: 2px solid var(--flame);
+  outline-offset: 2px;
+}
+
+.user-menu__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.user-menu__name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.user-menu__role {
+  font-size: 13px;
+  color: var(--footer-muted);
+}
+
+.user-menu__caret {
+  font-size: 12px;
+  color: var(--footer-text);
+}
+
+.user-menu__list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px 0;
+  color: var(--abyss);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.user-menu__item {
+  display: block;
+  width: 100%;
+  padding: 10px 16px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--abyss);
+  text-align: left;
+  text-decoration: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.user-menu__item:hover {
+  background: var(--pal);
+}
+
+.user-menu__item:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+
+.user-menu__sep {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--line);
+}
+
+/* Выделенный пункт («Перейти в кабинет») */
+.user-menu__item--primary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 600;
+  border-left: 3px solid var(--flame);
+  padding-left: 13px;
+}
+
+.user-menu__arrow {
+  color: var(--truffle);
+}
+
+/* Светлая публичная шапка: чип с обводкой, текст тёмный */
+.user-menu--light .user-menu__trigger {
+  padding: 4px 10px 4px 4px;
+  color: var(--abyss);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.user-menu--light .user-menu__trigger:hover,
+.user-menu--light .user-menu__trigger[aria-expanded='true'] {
+  background: var(--soft);
+}
+
+.user-menu--light .user-menu__trigger:hover .user-menu__name {
+  text-decoration: none;
+}
+
+.user-menu--light .user-menu__trigger:focus-visible {
+  outline-color: var(--blue);
+}
+
+.user-menu--light .user-menu__role,
+.user-menu--light .user-menu__caret {
+  color: var(--muted);
+}
+
+.user-menu--light .user-menu__list {
+  background: var(--paper);
+  border-color: var(--line);
+}
+
+@media (max-width: 520px) {
+  .user-menu__text {
+    display: none;
+  }
+
+  .user-menu--light .user-menu__trigger {
+    padding-right: 8px;
+  }
+}

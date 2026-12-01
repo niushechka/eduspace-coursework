@@ -1,0 +1,15 @@
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  font-weight: 700;
+  color: var(--abyss);
+  object-fit: cover;
+}
+
+.avatar--0 { background: var(--oat); }
+.avatar--1 { background: var(--flame); }
+.avatar--2 { background: var(--blue-soft); }
+.avatar--3 { background: var(--truffle-soft); }

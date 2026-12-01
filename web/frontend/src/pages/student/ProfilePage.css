@@ -1,0 +1,91 @@
+.profile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  max-width: 760px;
+  align-items: start;
+}
+
+.profile__col {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+}
+
+.profile__head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+
+.profile__name {
+  font-size: 20.5px;
+  font-weight: 700;
+}
+
+.profile__role {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.profile__photo-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.profile__photo-actions label {
+  cursor: pointer;
+}
+
+.profile__photo-actions input:focus-visible + .btn,
+.profile__photo-actions label:has(+ input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.profile__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profile__row {
+  display: flex;
+  gap: 14px;
+}
+
+.profile__submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.profile__ok {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.profile__error {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--truffle);
+}
+
+@media (max-width: 560px) {
+  .profile__row {
+    flex-direction: column;
+  }
+
+  .profile__head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

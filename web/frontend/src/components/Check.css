@@ -1,0 +1,60 @@
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.check__input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.check__box {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--oat);
+  border-radius: 4px;
+  background: transparent;
+}
+
+.check--radio .check__box {
+  border-radius: 50%;
+}
+
+/* внутренняя метка */
+.check__box::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--flame);
+  opacity: 0;
+}
+
+.check--radio .check__box::after {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.check__input:checked + .check__box {
+  border-color: var(--abyss);
+  background: var(--abyss);
+}
+
+.check__input:checked + .check__box::after {
+  opacity: 1;
+}
+
+.check__input:focus-visible + .check__box {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}

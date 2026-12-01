@@ -1,0 +1,269 @@
+.catalog__panel {
+  margin-top: 24px;
+}
+
+.catalog__layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+/* Фильтры */
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.filters__group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.filters__legend {
+  padding: 0;
+  margin-bottom: 2px;
+}
+
+.filters__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.filters__reset {
+  padding: 0;
+  font-size: 14px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.filters__reset:hover {
+  color: var(--abyss);
+}
+
+.filters__check {
+  align-items: center;
+  font-size: 16px;
+  color: var(--abyss);
+}
+
+.filters__check .check__box {
+  margin-top: 0;
+}
+
+.filters__label {
+  flex: 1;
+}
+
+.filters__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  font-size: 15px;
+  color: var(--abyss);
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid var(--oat);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--soft);
+}
+
+.chip--on {
+  border-color: var(--abyss);
+  background: var(--paper);
+  font-weight: 600;
+}
+
+/* Поиск и сетка */
+.catalog__toolbar {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.catalog__search {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  color: var(--abyss);
+  background: var(--input-bg);
+  border: 1px solid var(--oat);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+  outline: none;
+}
+
+.catalog__search:focus {
+  border-color: var(--blue);
+}
+
+.catalog__sort {
+  width: 220px;
+  flex-shrink: 0;
+}
+
+.catalog__results {
+  scroll-margin-top: 16px;
+}
+
+.catalog__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+
+.catalog__count {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.catalog__per-page {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.catalog__per-page-label {
+  font-size: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.catalog__per-page-select {
+  width: 84px;
+}
+
+.catalog__per-page-select .select__control {
+  padding-top: 7px;
+  padding-bottom: 7px;
+  font-size: 15px;
+}
+
+.catalog__pagination {
+  margin-top: 28px;
+}
+
+.catalog__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.catalog__card-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.catalog__empty-title {
+  font-size: 17.5px;
+  font-weight: 600;
+  color: var(--abyss);
+}
+
+.catalog__empty-text {
+  margin: 6px 0 14px;
+  color: var(--muted);
+}
+
+.catalog__dash {
+  color: var(--muted);
+}
+
+/* Мои курсы */
+.my-course {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 220px;
+}
+
+.my-course__cover {
+  width: 44px;
+  flex-shrink: 0;
+}
+
+.my-course__title {
+  font-weight: 600;
+  color: var(--abyss);
+}
+
+.my-course__teacher {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.my-course__progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 140px;
+}
+
+.my-course__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.my-course__confirm {
+  font-size: 15px;
+  color: var(--truffle);
+}
+
+@media (max-width: 1100px) {
+  .catalog__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .catalog__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .filters {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 20px 32px;
+  }
+}
+
+@media (max-width: 560px) {
+  .catalog__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .catalog__toolbar {
+    flex-direction: column;
+  }
+
+  .catalog__sort {
+    width: 100%;
+  }
+}

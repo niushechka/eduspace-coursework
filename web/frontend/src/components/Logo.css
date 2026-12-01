@@ -1,0 +1,15 @@
+.logo {
+  display: inline-block;
+  line-height: 0;
+}
+
+.logo__img {
+  height: 40px;
+  display: block;
+}
+
+/* Исходник логотипа — тёмный знак на светлом фоне: инвертируем для тёмных блоков */
+.logo__img--light {
+  filter: invert(1);
+  mix-blend-mode: lighten;
+}

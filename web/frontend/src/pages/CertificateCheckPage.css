@@ -1,0 +1,132 @@
+.certcheck__title {
+  margin: 10px 0 8px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+}
+
+.certcheck__lead {
+  max-width: 640px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--blue);
+}
+
+.certcheck__form {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 640px;
+  margin-top: 24px;
+}
+
+.certcheck__field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.certcheck__input {
+  width: 100%;
+  font-size: 16px;
+  color: var(--abyss);
+  background: var(--input-bg);
+  border: 1px solid var(--oat);
+  border-radius: var(--radius);
+  padding: 11px 14px;
+  outline: none;
+}
+
+.certcheck__input:focus {
+  border-color: var(--blue);
+}
+
+.certcheck__input--error {
+  border-color: var(--truffle);
+}
+
+.certcheck__error {
+  font-size: 14px;
+  color: var(--truffle);
+}
+
+.certcheck__result {
+  margin-top: 32px;
+}
+
+.certcheck__found {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 40px;
+  align-items: start;
+}
+
+.certcheck__course {
+  margin: 14px 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.certcheck__note {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.certcheck__facts {
+  margin: 18px 0 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.certcheck__fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.certcheck__fact dt {
+  color: var(--muted);
+}
+
+.certcheck__fact dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.certcheck__missing {
+  max-width: 640px;
+  border-left: 3px solid var(--truffle);
+}
+
+.certcheck__missing-title {
+  margin: 0;
+  font-size: 19px;
+}
+
+.certcheck__missing-text {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .certcheck__found {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .certcheck__form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

@@ -1,0 +1,20 @@
+# Секреты и локальные окружения
+.env
+.env.*
+!.env.example
+
+# Сертификаты для локального HTTPS
+certs/
+
+# Зависимости и сборка
+node_modules/
+dist/
+build/
+coverage/
+
+# Логи и мусор ОС
+*.log
+.DS_Store
+
+# Локальные данные
+web/backend/data/

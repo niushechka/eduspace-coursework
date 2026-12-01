@@ -1,0 +1,120 @@
+// Конфигурация приложения. Все значения берутся из переменных окружения (.env).
+import crypto from 'node:crypto'
+
+// Локальный запуск без Docker: подхватываем web/backend/.env, если файл есть.
+// Уже заданные переменные окружения (например, из docker compose) не перезаписываются.
+try {
+  process.loadEnvFile('.env')
+} catch {
+  /* файла .env нет — это нормально */
+}
+
+const toInt = (value, fallback) => {
+  const n = Number.parseInt(value ?? '', 10)
+  return Number.isFinite(n) ? n : fallback
+}
+
+const toBool = (value, fallback) => {
+  if (value === undefined || value === '') return fallback
+  return ['1', 'true', 'yes', 'on'].includes(String(value).toLowerCase())
+}
+
+// '900' | '15m' | '2h' | '1d' -> секунды
+function parseDuration(value) {
+  const m = /^(\d+)\s*([smhd]?)$/.exec(String(value).trim())
+  if (!m) throw new Error(`ACCESS_TOKEN_TTL: непонятный формат «${value}» (пример: 15m)`)
+  return Number(m[1]) * { '': 1, s: 1, m: 60, h: 3600, d: 86400 }[m[2]]
+}
+
+// Секрет: в production обязателен (>= 32 символов), в dev/test генерируется случайно.
+function resolveSecret(name, value, isProduction, warnings) {
+  if (value && value.length >= 32) return value
+  if (isProduction) {
+    throw new Error(`Переменная ${name} обязательна в production и должна быть не короче 32 символов`)
+  }
+  warnings.push(
+    `${name} не задан (или короче 32 символов) — сгенерирован случайный. ` +
+      'Токены перестанут действовать после перезапуска. Задайте значение в .env.',
+  )
+  return crypto.randomBytes(48).toString('hex')
+}
+
+/**
+ * Собирает конфиг из process.env. Параметр overrides нужен тестам.
+ */
+export function loadConfig(overrides = {}) {
+  const env = process.env
+  const nodeEnv = overrides.nodeEnv ?? env.NODE_ENV ?? 'development'
+  const isProduction = nodeEnv === 'production'
+  const warnings = []
+
+  const frontendOrigins = (overrides.frontendOrigins ?? env.FRONTEND_ORIGIN ?? (isProduction ? '' : 'http://localhost:5173'))
+    .toString()
+    .split(',')
+    .map((s) => s.trim().replace(/\/$/, ''))
+    .filter(Boolean)
+
+  const config = {
+    nodeEnv,
+    isProduction,
+    isTest: nodeEnv === 'test',
+    port: toInt(env.PORT, 4000),
+    databaseUrl: env.DATABASE_URL,
+
+    // CORS: пустой список = CORS выключен (same-origin через Nginx)
+    frontendOrigins,
+    // Сколько прокси стоит перед API (нужно для req.ip и X-Forwarded-Proto)
+    trustProxy: toInt(env.TRUST_PROXY, 0),
+    bodyLimit: env.BODY_LIMIT ?? '100kb',
+
+    jwt: {
+      accessSecret: resolveSecret('JWT_ACCESS_SECRET', env.JWT_ACCESS_SECRET, isProduction, warnings),
+      accessTtlSeconds: parseDuration(env.ACCESS_TOKEN_TTL ?? '15m'),
+      issuer: 'eduspace',
+      audience: 'eduspace-web',
+    },
+
+    refresh: {
+      // Секрет для HMAC-хэша refresh-токенов в БД
+      secret: resolveSecret('REFRESH_TOKEN_SECRET', env.REFRESH_TOKEN_SECRET, isProduction, warnings),
+      ttlDays: toInt(env.REFRESH_TTL_DAYS, 1),
+      rememberTtlDays: toInt(env.REFRESH_TTL_REMEMBER_DAYS, 30),
+      cookieName: 'refresh_token',
+      // После ротации старый токен какое-то время считаем «гонкой вкладок», а не кражей
+      reuseGraceMs: 10_000,
+    },
+
+    cookie: {
+      // Secure включаем только при HTTPS. По умолчанию — в production, если явно не отключено.
+      secure: toBool(env.COOKIE_SECURE, isProduction),
+      sameSite: 'lax',
+    },
+
+    // Защита от перебора пароля (ключ ip + email)
+    loginLimit: {
+      maxAttempts: toInt(env.LOGIN_MAX_ATTEMPTS, 5),
+      lockMinutes: toInt(env.LOGIN_LOCK_MINUTES, 15),
+    },
+    // Общий лимит запросов к /api/auth с одного IP
+    authRateLimit: {
+      windowMs: toInt(env.AUTH_RATE_WINDOW_MS, 15 * 60 * 1000),
+      max: toInt(env.AUTH_RATE_MAX, 200),
+    },
+
+    seed: (env.SEED ?? 'auto').toLowerCase(),
+    warnings,
+  }
+
+  return deepMerge(config, overrides.deep ?? {})
+}
+
+function deepMerge(target, source) {
+  for (const [key, value] of Object.entries(source)) {
+    if (value && typeof value === 'object' && !Array.isArray(value) && typeof target[key] === 'object') {
+      deepMerge(target[key], value)
+    } else {
+      target[key] = value
+    }
+  }
+  return target
+}

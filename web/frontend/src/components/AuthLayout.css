@@ -1,0 +1,211 @@
+.auth {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px var(--gutter);
+}
+
+/* Один размер карточки для входа и регистрации */
+.auth__card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 520px;
+  min-height: 860px;
+  padding: 24px 0 32px;
+}
+
+.auth__tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.auth__tab {
+  margin-bottom: -1px;
+  padding: 10px 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+
+.auth__tab:hover {
+  color: var(--abyss);
+}
+
+.auth__tab.active {
+  color: var(--abyss);
+  border-bottom-color: var(--abyss);
+}
+
+/* Общие стили форм входа и регистрации */
+.auth-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+/* Вход: блоки идут сразу под кнопкой, свободное место остаётся внизу карточки */
+.auth-form--top .auth-form__bottom {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.auth-form > .field {
+  flex: none;
+}
+
+/* Кнопка и доп. ссылки прижаты к низу карточки */
+.auth-form__bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.auth-form__title {
+  margin: 0;
+  font-size: 29px;
+  font-weight: 700;
+  color: var(--abyss);
+}
+
+.auth-form__row {
+  display: flex;
+  gap: 12px;
+}
+
+.auth-form__between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+}
+
+.auth-form__remember {
+  color: var(--blue);
+}
+
+.auth-form__link {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--truffle);
+  cursor: pointer;
+}
+
+.auth-form__link:hover {
+  text-decoration: underline;
+}
+
+.auth-form__link--soft {
+  font-size: 15px;
+  color: var(--blue);
+}
+
+.auth-form__demo {
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+  background: var(--soft);
+  border-radius: var(--radius);
+}
+
+.auth-form__demo-data {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.auth-form__error {
+  margin: 0;
+  font-size: 14px;
+  color: var(--truffle);
+}
+
+.auth-form__legend {
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.auth-form__roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.auth-form__fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.role-card {
+  padding: 12px;
+  border: 1.5px solid var(--oat);
+  border-radius: var(--radius);
+  gap: 10px;
+}
+
+.role-card:has(.check__input:checked) {
+  border-color: var(--abyss);
+  background: var(--paper);
+}
+
+.role-card__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--abyss);
+}
+
+.role-card__sub {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.auth-form__switch {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.auth-form__switch a {
+  color: var(--blue);
+  font-weight: 600;
+}
+
+.auth-form__switch a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .auth {
+    padding: 24px var(--gutter);
+  }
+
+  .auth__card {
+    min-height: 0;
+    padding: 16px 0 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-form__row {
+    flex-direction: column;
+  }
+
+  .auth-form__roles {
+    grid-template-columns: 1fr;
+  }
+}

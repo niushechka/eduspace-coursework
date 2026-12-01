@@ -1,0 +1,184 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api, bindAuth, getRefreshFailureCode, refreshSession } from '../api/http'
+import { saveProfileExtras, toSessionUser } from '../api/mappers'
+import { AuthContext } from './AuthContext'
+
+const SESSION_NOTICES = {
+  blocked: 'Учётная запись заблокирована. Обратитесь к администратору.',
+  expired: 'Сессия завершена. Войдите заново.',
+}
+
+/** Ошибка API → { ok: false, error, fields, code } для форм. */
+function toFailure(error) {
+  if (error.status === 429) {
+    const minutes = error.retryAfter ? Math.max(1, Math.ceil(error.retryAfter / 60)) : null
+    return {
+      ok: false,
+      code: error.code,
+      error: minutes
+        ? `Слишком много попыток. Повторите через ${minutes} мин.`
+        : 'Слишком много попыток. Повторите позже.',
+    }
+  }
+  return { ok: false, code: error.code, status: error.status, error: error.message, fields: error.fields }
+}
+
+/**
+ * Сессия на реальном API. Access-токен хранится только в состоянии (и в ref для HTTP-клиента),
+ * refresh-токен — в httpOnly cookie. При старте приложение пробует refresh: 200 — пользователь залогинен.
+ */
+export default function AuthProvider({ children }) {
+  const [user, setUser] = useState(null)
+  const [accessToken, setAccessToken] = useState(null)
+  const [ready, setReady] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [avatarUrl, setAvatarUrl] = useState(null)
+  const tokenRef = useRef(null)
+
+  const setToken = useCallback((token) => {
+    tokenRef.current = token
+    setAccessToken(token)
+  }, [])
+
+  const openSession = useCallback(
+    (data) => {
+      setToken(data.accessToken)
+      const profile = toSessionUser(data.user)
+      setUser(profile)
+      setNotice('')
+      return profile
+    },
+    [setToken],
+  )
+
+  const closeSession = useCallback(() => {
+    setToken(null)
+    setUser(null)
+    setAvatarUrl(null)
+  }, [setToken])
+
+  // HTTP-клиент берёт токен из памяти и сообщает о потере сессии
+  useEffect(() => {
+    bindAuth({
+      getToken: () => tokenRef.current,
+      setToken,
+      onSessionLost: (reason) => {
+        closeSession()
+        setNotice(SESSION_NOTICES[reason] ?? SESSION_NOTICES.expired)
+      },
+    })
+  }, [setToken, closeSession])
+
+  // Восстановление сессии при загрузке страницы
+  useEffect(() => {
+    let active = true
+    refreshSession()
+      .then((data) => {
+        if (!active) return
+        if (data) openSession(data)
+        else if (getRefreshFailureCode() === 'ACCOUNT_BLOCKED') setNotice(SESSION_NOTICES.blocked)
+      })
+      .catch(() => {
+        // сервер недоступен — остаёмся гостем
+      })
+      .finally(() => {
+        if (active) setReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [openSession])
+
+  const login = useCallback(
+    async (email, password, remember = true) => {
+      try {
+        const data = await api.post('/api/auth/login', { email: email.trim(), password, remember }, { auth: false })
+        return { ok: true, user: openSession(data) }
+      } catch (error) {
+        return toFailure(error)
+      }
+    },
+    [openSession],
+  )
+
+  const register = useCallback(
+    async (values) => {
+      try {
+        const body = {
+          firstName: values.firstName.trim(),
+          lastName: values.lastName.trim(),
+          email: values.email.trim(),
+          password: values.password,
+          role: values.role,
+        }
+        const middleName = values.middleName.trim()
+        if (middleName) body.middleName = middleName
+        const data = await api.post('/api/auth/register', body, { auth: false })
+        return { ok: true, user: openSession(data) }
+      } catch (error) {
+        return toFailure(error)
+      }
+    },
+    [openSession],
+  )
+
+  const logout = useCallback(async () => {
+    try {
+      await api.post('/api/auth/logout', undefined, { auth: false })
+    } catch {
+      // даже если сервер недоступен, локальную сессию закрываем
+    }
+    closeSession()
+    setNotice('')
+  }, [closeSession])
+
+  /** Имя и отчество — через PATCH /api/auth/me; телефон и «О себе» пока только локально. */
+  const updateProfile = useCallback(
+    async (patch) => {
+      try {
+        const data = await api.patch('/api/auth/me', {
+          firstName: patch.firstName,
+          lastName: patch.lastName,
+          middleName: patch.middleName,
+        })
+        saveProfileExtras(data.user.id, { phone: patch.phone, about: patch.about })
+        setUser(toSessionUser(data.user))
+        return { ok: true }
+      } catch (error) {
+        return toFailure(error)
+      }
+    },
+    [],
+  )
+
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    try {
+      await api.post('/api/auth/change-password', { currentPassword, newPassword })
+      return { ok: true }
+    } catch (error) {
+      return toFailure(error)
+    }
+  }, [])
+
+  const clearNotice = useCallback(() => setNotice(''), [])
+
+  const value = useMemo(
+    () => ({
+      user,
+      ready,
+      accessToken,
+      notice,
+      clearNotice,
+      login,
+      register,
+      logout,
+      updateProfile,
+      changePassword,
+      avatarUrl,
+      setAvatarUrl,
+    }),
+    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, changePassword, avatarUrl],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}

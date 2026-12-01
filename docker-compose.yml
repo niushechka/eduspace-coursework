@@ -1,0 +1,129 @@
+# EduSpace — Docker Compose (v2.x).
+# Три контейнера по диаграмме развёртывания:
+#   web (Nginx + React build)  --HTTP-->  api (Express + Prisma)  --TCP-->  db (PostgreSQL)
+#
+# Запуск:      docker compose up --build -d
+# Логи:        docker compose logs -f
+# Остановка:   docker compose down        (с удалением данных БД: docker compose down -v)
+# Перед первым запуском: cp .env.example .env и заполните секреты (см. комментарии в .env.example).
+
+name: eduspace
+
+services:
+  # ---------------------------------------------------------------- PostgreSQL
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eduspace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Укажите POSTGRES_PASSWORD в .env}
+      POSTGRES_DB: ${POSTGRES_DB:-eduspace}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    networks:
+      - backend
+    # Порт Postgres наружу НЕ публикуется. Для локальной разработки (psql, Prisma Studio
+    # с хоста) можно раскомментировать строку ниже — только на loopback-интерфейсе:
+    # ports:
+    #   - "127.0.0.1:5432:5432"
+
+  # ---------------------------------------------------------------- API (Express + Prisma)
+  api:
+    build:
+      context: ./web/backend
+      target: runtime
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-eduspace}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-eduspace}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Укажите JWT_ACCESS_SECRET в .env (openssl rand -hex 32)}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?Укажите REFRESH_TOKEN_SECRET в .env (openssl rand -hex 32)}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
+      REFRESH_TTL_DAYS: ${REFRESH_TTL_DAYS:-1}
+      REFRESH_TTL_REMEMBER_DAYS: ${REFRESH_TTL_REMEMBER_DAYS:-30}
+      # Secure-cookie включайте только при HTTPS (см. docker-compose.https.yml).
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      # За Nginx: доверяем одному прокси (X-Forwarded-For / X-Forwarded-Proto).
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # В контейнерной схеме фронт и API на одном origin — CORS не нужен.
+      # Список origin через запятую нужен только если фронт открывается с другого адреса.
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-}
+      # auto — сид только в пустой БД; true — всегда (идемпотентно); false — никогда.
+      SEED: ${SEED:-auto}
+      # Демо-пользователи (пароль «password») в production создаются только при SEED_DEMO=true.
+      SEED_DEMO: ${SEED_DEMO:-false}
+    # Порт наружу не публикуется — только внутри сети (его проксирует Nginx).
+    expose:
+      - "4000"
+    networks:
+      - backend
+      - frontend
+
+  # ---------------------------------------------------------------- Nginx + React build
+  web:
+    build:
+      context: ./web/frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      # Единственный публикуемый порт. По умолчанию HTTP на 8080.
+      - "${WEB_PORT:-8080}:80"
+    networks:
+      - frontend
+
+  # ---------------------------------------------------------------- Тесты (профиль test)
+  # Тестовая БД: docker compose --profile test up -d db-test
+  # Тесты на хосте:      cd web/backend && npm test   (по умолчанию ходят на localhost:55432)
+  # Тесты в контейнере:  docker compose --profile test run --rm api-test
+  db-test:
+    profiles: ["test"]
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: eduspace_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d eduspace_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    networks:
+      - testnet
+
+  api-test:
+    profiles: ["test"]
+    build:
+      context: ./web/backend
+      target: test
+    depends_on:
+      db-test:
+        condition: service_healthy
+    environment:
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgresql://test:test@db-test:5432/eduspace_test?schema=public
+    networks:
+      - testnet
+
+networks:
+  frontend:
+  backend:
+  testnet:
+
+volumes:
+  pgdata:

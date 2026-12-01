@@ -1,0 +1,89 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.field__label {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.field__input {
+  width: 100%;
+  font-family: var(--font);
+  font-size: 16px;
+  color: var(--abyss);
+  background: var(--input-bg);
+  border: 1px solid var(--oat);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.field__input:focus {
+  border-color: var(--blue);
+}
+
+.field__input--error,
+.field__input--error:focus {
+  border-color: var(--truffle);
+}
+
+.field__error {
+  font-size: 14px;
+  color: var(--truffle);
+}
+
+.field__hint {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.field__control {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field__input--password {
+  padding-right: 42px;
+}
+
+.field__toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  box-shadow: none;
+  transition: color 0.15s ease;
+}
+
+.field__toggle:hover {
+  color: var(--abyss);
+}
+
+.field__toggle:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+textarea.field__input {
+  resize: vertical;
+  line-height: 1.5;
+}

@@ -1,0 +1,81 @@
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 6px;
+  min-width: 0;
+}
+
+.pagination__list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pagination__page,
+.pagination__gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font-family: var(--font);
+  font-size: 15px;
+  color: var(--abyss);
+}
+
+.pagination__page {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.pagination__page:hover {
+  background: var(--soft);
+}
+
+.pagination__page:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.pagination__page--active,
+.pagination__page--active:hover {
+  font-weight: 700;
+  border-color: var(--abyss);
+  background: var(--paper);
+  cursor: default;
+}
+
+.pagination__gap {
+  min-width: 24px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.pagination__step:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* На узких экранах: номера в первой строке, «Назад»/«Вперёд» — парой под ними */
+@media (max-width: 560px) {
+  .pagination__list {
+    order: -1;
+    flex-basis: 100%;
+  }
+
+  .pagination__step {
+    flex: 1 1 0;
+    max-width: 160px;
+  }
+}

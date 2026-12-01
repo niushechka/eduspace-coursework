@@ -1,0 +1,60 @@
+.video {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 300px;
+  background: var(--abyss);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.video__line {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6px;
+  background: var(--flame);
+  transition: width 1s linear;
+}
+
+.video__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  background: var(--flame);
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.video__button:focus-visible {
+  outline-color: var(--pal);
+}
+
+.video__play {
+  width: 0;
+  height: 0;
+  margin-left: 5px;
+  border-top: 11px solid transparent;
+  border-bottom: 11px solid transparent;
+  border-left: 18px solid var(--abyss);
+}
+
+.video__pause {
+  width: 18px;
+  height: 22px;
+  border-left: 6px solid var(--abyss);
+  border-right: 6px solid var(--abyss);
+}
+
+.video__time {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  color: var(--pal);
+}

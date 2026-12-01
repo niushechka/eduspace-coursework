@@ -1,0 +1,28 @@
+.info-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.info-form__set {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.info-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.info-form__saved {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--blue);
+}

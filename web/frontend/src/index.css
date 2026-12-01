@@ -1,0 +1,166 @@
+@import '@fontsource/golos-text/cyrillic-ext-400.css';
+@import '@fontsource/golos-text/cyrillic-400.css';
+@import '@fontsource/golos-text/latin-ext-400.css';
+@import '@fontsource/golos-text/latin-400.css';
+@import '@fontsource/golos-text/cyrillic-ext-500.css';
+@import '@fontsource/golos-text/cyrillic-500.css';
+@import '@fontsource/golos-text/latin-ext-500.css';
+@import '@fontsource/golos-text/latin-500.css';
+@import '@fontsource/golos-text/cyrillic-ext-600.css';
+@import '@fontsource/golos-text/cyrillic-600.css';
+@import '@fontsource/golos-text/latin-ext-600.css';
+@import '@fontsource/golos-text/latin-600.css';
+@import '@fontsource/golos-text/cyrillic-ext-700.css';
+@import '@fontsource/golos-text/cyrillic-700.css';
+@import '@fontsource/golos-text/latin-ext-700.css';
+@import '@fontsource/golos-text/latin-700.css';
+
+:root {
+  /* Палитра EduSpace */
+  --pal: #eee9df;
+  --oat: #c9c1b1;
+  --blue: #2c3b4d;
+  --flame: #ffb162;
+  --truffle: #a35139;
+  --abyss: #1b2632;
+  --paper: #f7f4ee;
+  --line: #bdb4a2;
+  --soft: #e6e0d4;
+  --muted: #5b6470;
+  --input-bg: #fbf9f5;
+  --footer-text: #b9bfc7;
+  --footer-muted: #8a93a0;
+  --nav-text: #b9c2cc;
+
+  /* Дополнительные оттенки из макета */
+  --flame-soft: #fbe3c6;
+  --flame-text: #a85a08;
+  --truffle-soft: #f1ddd4;
+  --truffle-line: #d8b2a4;
+  --blue-soft: #dce1e6;
+
+  --font: 'Golos Text', 'Segoe UI', system-ui, sans-serif;
+
+  --radius: 6px;
+  --radius-card: 8px;
+
+  --gutter: 56px;
+  --page-max: 1480px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  font-family: var(--font);
+  font-size: 16px;
+  color: var(--abyss);
+  background: var(--pal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+input::placeholder {
+  color: #8b9199;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --gutter: 28px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --gutter: 16px;
+  }
+}
+
+.public-main {
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 36px var(--gutter) 56px;
+}
+
+/* Общие элементы списков в кабинете */
+.list__title {
+  font-weight: 600;
+  color: var(--abyss);
+}
+
+.list__sub {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.list__muted {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+/* Хлебные крошки кабинета */
+.crumbs {
+  margin-bottom: 10px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.crumbs a:hover {
+  text-decoration: underline;
+}
+
+.route-loading {
+  padding: 80px 24px;
+  text-align: center;
+  color: var(--muted);
+}

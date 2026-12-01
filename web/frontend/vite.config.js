@@ -1,0 +1,17 @@
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+// https://vite.dev/config/
+export default defineConfig({
+  devtools: {
+    // Remove this `apply` property to enable devtools for build as well
+    apply: 'serve',
+  },
+  plugins: [react()],
+  server: {
+    // dev без Docker: API (PORT=4000) проксируется на тот же origin, как это делает Nginx в Docker
+    proxy: {
+      '/api': 'http://localhost:4000',
+    },
+  },
+})

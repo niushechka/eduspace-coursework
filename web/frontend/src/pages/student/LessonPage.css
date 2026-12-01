@@ -1,0 +1,164 @@
+.player {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.player__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  padding: 14px 28px;
+  color: var(--pal);
+  background: var(--abyss);
+}
+
+.player__back {
+  font-size: 16px;
+  color: var(--footer-text);
+}
+
+.player__back:hover {
+  color: #fff;
+}
+
+.player__bar a:focus-visible {
+  outline-color: var(--flame);
+}
+
+.player__course {
+  font-size: 17.5px;
+  font-weight: 600;
+}
+
+.player__progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 320px;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.player__body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+}
+
+.player__aside {
+  padding: 20px 0;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+}
+
+.player__main {
+  padding: 28px 44px 44px;
+  max-width: 980px;
+  min-width: 0;
+}
+
+.lesson__title {
+  margin: 8px 0 20px;
+  font-size: 29px;
+  font-weight: 700;
+  color: var(--abyss);
+}
+
+.lesson__text {
+  margin-top: 24px;
+  font-size: 17.5px;
+  line-height: 1.65;
+}
+
+.lesson__text p {
+  margin: 0 0 14px;
+}
+
+.code {
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.7;
+  color: var(--pal);
+  background: var(--abyss);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+
+.code code {
+  font-family: inherit;
+}
+
+.code__kw {
+  color: var(--flame);
+}
+
+.code__comment {
+  margin-left: 12px;
+  color: var(--footer-muted);
+}
+
+.lesson__files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson__nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.lesson__next {
+  margin-left: auto;
+}
+
+.lesson__hint {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.lesson-locked__text {
+  max-width: 520px;
+  margin: 0 0 20px;
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .player__body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .player__aside {
+    max-height: 340px;
+    overflow-y: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .player__main {
+    padding: 24px var(--gutter) 40px;
+  }
+
+  .player__bar {
+    padding: 14px var(--gutter);
+  }
+
+  .player__progress {
+    margin-left: 0;
+    width: 100%;
+  }
+}

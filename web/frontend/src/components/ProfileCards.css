@@ -1,0 +1,111 @@
+.pcards__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pcards__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.pcards__pair > .field {
+  min-width: 0;
+}
+
+.pcards__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pcards__ok {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--blue);
+}
+
+.pcards__error {
+  margin: 0;
+  font-size: 14px;
+  color: var(--truffle);
+}
+
+.pcards__list {
+  margin: 0;
+  padding: 0;
+}
+
+.pcards__row {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 1fr);
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.pcards__row:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.pcards__label {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.pcards__value {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.pcards__about {
+  white-space: pre-wrap;
+}
+
+.pcards__note {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.pcards__note + .pcards__ok {
+  margin-top: 12px;
+}
+
+@media (max-width: 560px) {
+  .pcards__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pcards__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
+/* Страница профиля преподавателя и администратора */
+.pcards-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 760px;
+  min-width: 0;
+}
+
+.pcards-page__head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.pcards-page__name {
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

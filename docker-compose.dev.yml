@@ -1,0 +1,13 @@
+# Надстройка для разработки: API доступен с хоста на 127.0.0.1:4000, чтобы фронтенд
+# (npm run dev в web/frontend, http://localhost:5173) ходил на него через прокси Vite (/api -> :4000).
+# Продакшн-стек (Nginx на 8080) остаётся без изменений.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#   cd web/frontend && npm run dev
+#
+# В .env должен быть разрешён origin Vite: FRONTEND_ORIGIN=http://localhost:8080,http://localhost:5173
+
+services:
+  api:
+    ports:
+      - "127.0.0.1:4000:4000"

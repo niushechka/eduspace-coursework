@@ -1,0 +1,85 @@
+.course-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.course-list__item {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 190px auto;
+  gap: 16px;
+  align-items: center;
+  padding: 16px;
+}
+
+.course-list__item + .course-list__item {
+  border-top: 1px solid var(--line);
+}
+
+.course-list__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.course-list__title {
+  font-size: 17.5px;
+  font-weight: 600;
+  color: var(--abyss);
+}
+
+.course-list__title:hover {
+  text-decoration: underline;
+}
+
+.course-list__sub,
+.course-list__students {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.course-list__status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* статус и счётчик — в одной колонке по левому краю (у .tag по умолчанию align-self: center) */
+.course-list__status .tag {
+  align-self: flex-start;
+}
+
+.crumbs {
+  margin-bottom: 10px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.crumbs a {
+  color: var(--blue);
+}
+
+.crumbs a:hover {
+  text-decoration: underline;
+}
+
+.create-card {
+  max-width: 720px;
+}
+
+@media (max-width: 760px) {
+  .course-list__item {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .course-list__status,
+  .course-list__item > .btn {
+    grid-column: 2;
+  }
+
+  .course-list__item > .btn {
+    justify-self: start;
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "eduspace-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Серверная часть EduSpace: авторизация, сессии, роли, схема БД",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "migrate": "prisma migrate deploy",
+    "migrate:dev": "prisma migrate dev",
+    "generate": "prisma generate",
+    "seed": "prisma db seed",
+    "test": "node scripts/prepare-test-db.js && node --test --test-concurrency=1 \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "prisma": "^6.19.3"
+  },
+  "prisma": {
+    "seed": "node prisma/seed.js"
+  }
+}

@@ -1,0 +1,108 @@
+.cabinet {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cabinet__top {
+  background: var(--abyss);
+  color: var(--pal);
+}
+
+.cabinet__top-inner {
+  max-width: var(--page-max);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 14px var(--gutter);
+}
+
+.cabinet__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.cabinet__top a:focus-visible {
+  outline-color: var(--flame);
+}
+
+/* Навигационная полоса */
+.cabinet__nav {
+  background: var(--blue);
+}
+
+/* position нужен, чтобы скрытые подписи не расширяли страницу */
+.cabinet__nav-inner {
+  position: relative;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  display: flex;
+  padding: 0 calc(var(--gutter) - 16px);
+  overflow-x: auto;
+}
+
+.cabinet__link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 12px 16px;
+  font-size: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--nav-text);
+  border-bottom: 3px solid transparent;
+}
+
+.cabinet__link:hover {
+  color: var(--pal);
+}
+
+.cabinet__link.active {
+  font-weight: 600;
+  color: var(--pal);
+  border-bottom-color: var(--flame);
+}
+
+.cabinet__link:focus-visible {
+  outline-color: var(--flame);
+  outline-offset: -4px;
+}
+
+.cabinet__badge {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--flame);
+}
+
+.cabinet__main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+  padding: 32px var(--gutter) 44px;
+  min-width: 0;
+}
+
+@media (max-width: 860px) {
+  .cabinet__top-inner {
+    flex-wrap: wrap;
+    gap: 12px 20px;
+  }
+
+  .cabinet-search {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .cabinet__right {
+    gap: 12px;
+  }
+}
