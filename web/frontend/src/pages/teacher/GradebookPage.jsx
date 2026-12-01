@@ -11,19 +11,19 @@ import Select from '../../components/Select'
 import TeacherLayout from '../../components/TeacherLayout'
 import { useTeacherData } from '../../context/useTeacherData'
 import { plural } from '../../utils/format'
-import { EXCELLENT_AVG, LAGGING_AVG, formatScore, scoreRatio, shortName } from '../../utils/teacher'
+import { LAGGING_AVG, formatScore,
+  correctOfTotal,
+  formatTenScore,
+  passTone,
+  scoreOnTen,
+  scoreRatio,
+  shortName,
+} from '../../utils/teacher'
 import './GradebookPage.css'
 
 const BUCKETS = ['0–3', '4–5', '6–7', '8–9', '10']
 const bucketOf = (value) => (value <= 3 ? 0 : value <= 5 ? 1 : value <= 7 ? 2 : value <= 9 ? 3 : 4)
 const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null)
-
-function cellTone(ratio) {
-  if (ratio === null) return 'none'
-  if (ratio >= 0.8) return 'good'
-  if (ratio >= 0.6) return 'mid'
-  return 'low'
-}
 
 /** Кольцевая диаграмма «сдано / не сдано» на SVG без библиотек. */
 function Donut({ passed, total }) {
@@ -126,12 +126,15 @@ export default function GradebookPage() {
       const score = row.grades?.[item.key]
       const ratio = scoreRatio(score, item)
       if (ratio === null) continue
+      // Та же нормировка к шкале 10, что и в среднем (ratio * 10); корзины целочисленные,
+      // поэтому дробное значение (например, 2 из 3 → 6,7) округляется до ближайшего целого.
       distribution[bucketOf(Math.round(ratio * 10))] += 1
     }
   }
   const testsPassed = Object.values(testStats).reduce((s, t) => s + (t.passed ?? 0), 0)
   const testsTaken = Object.values(testStats).reduce((s, t) => s + (t.students ?? 0), 0)
-  const testsTotal = items.filter((item) => item.type === 'test').length * rows.length
+  const testsCount = items.filter((item) => item.type === 'test').length
+  const testsTotal = testsCount * rows.length
   const maxBucket = Math.max(1, ...distribution)
   const worksCount = distribution.reduce((sum, value) => sum + value, 0)
 
@@ -236,7 +239,7 @@ export default function GradebookPage() {
                             {columns.map((column) => (
                               <th key={column.item.key} scope="col" className="gb__col-head" title={column.item.title}>
                                 {column.label}
-                                <span className="gb__max">из {column.item.max}</span>
+                                <span className="gb__max">из {column.item.type === 'test' ? 10 : column.item.max}</span>
                               </th>
                             ))}
                             <th scope="col" className="gb__col-head" title="Среднее по выполненным работам, шкала 10">
@@ -264,12 +267,34 @@ export default function GradebookPage() {
                               </th>
                               {columns.map((column) => {
                                 const score = row.grades?.[column.item.key]
-                                const tone = cellTone(scoreRatio(score, column.item))
+                                const tone = passTone(scoreRatio(score, column.item), {
+                                  isTest: column.item.type === 'test',
+                                  passed: row.passed?.[column.item.key],
+                                })
+                                const correctLabel = column.item.type === 'test' ? correctOfTotal(score, column.item) : null
                                 return (
-                                  <td key={column.item.key} className={`gb__cell gb__cell--${tone}`}>
+                                  <td
+                                    key={column.item.key}
+                                    className={`gb__cell gb__cell--${tone}`}
+                                    title={
+                                      tone === 'none' || !correctLabel
+                                        ? undefined
+                                        : `Правильных ответов: ${correctLabel}`
+                                    }
+                                  >
                                     {tone === 'none' ? (
                                       <>
                                         —<span className="visually-hidden"> не сдано</span>
+                                      </>
+                                    ) : column.item.type === 'test' ? (
+                                      <>
+                                        {formatTenScore(scoreOnTen(score, column.item))}
+                                        {correctLabel && (
+                                          <span className="gb__correct">
+                                            <span className="visually-hidden"> правильных ответов: </span>
+                                            {correctLabel}
+                                          </span>
+                                        )}
                                       </>
                                     ) : (
                                       score
@@ -293,29 +318,6 @@ export default function GradebookPage() {
                       </table>
                     </div>
                   )}
-                  <div className="gb__legend">
-                    <span>
-                      <i className="gb__dot gb__dot--good" />
-                      от 80% — хорошо
-                    </span>
-                    <span>
-                      <i className="gb__dot gb__dot--mid" />
-                      60–79% — удовлетворительно
-                    </span>
-                    <span>
-                      <i className="gb__dot gb__dot--low" />
-                      ниже 60% — требует внимания
-                    </span>
-                    <span>— не сдано</span>
-                    <span>
-                      <i className="gb__dot gb__dot--low" />
-                      Отстаёт — средний ниже {LAGGING_AVG}
-                    </span>
-                    <span>
-                      <i className="gb__dot gb__dot--top" />
-                      Отличник — средний от {EXCELLENT_AVG}
-                    </span>
-                  </div>
                 </Card>
               </div>
 
@@ -342,7 +344,7 @@ export default function GradebookPage() {
                       <span key={label}>{label}</span>
                     ))}
                   </div>
-                  <div className="gb__caption">Количество оценок по баллам (шкала 10) · все задания курса</div>
+                  <div className="gb__caption">Количество оценок по баллам (шкала 10) - все задания курса</div>
                 </Card>
 
                 <SectionTitle>Результаты тестов</SectionTitle>
@@ -359,7 +361,10 @@ export default function GradebookPage() {
                       <li>
                         <i className="gb__dot gb__dot--track" /> Не выполнено: {Math.max(0, testsTotal - testsTaken)}
                       </li>
-                      <li className="gb__caption">Из {testsTotal} тестов курса · порог — проходной балл теста</li>
+                      <li className="gb__caption">Всего {testsTotal} {plural(testsTotal, 'прохождение', 'прохождения', 'прохождений')} (студент × тест): {rows.length}{' '}
+                        {plural(rows.length, 'студент', 'студента', 'студентов')} × {testsCount}{' '}
+                        {plural(testsCount, 'тест', 'теста', 'тестов')} · порог — проходной балл каждого теста
+                      </li>
                     </ul>
                   </div>
                 </Card>

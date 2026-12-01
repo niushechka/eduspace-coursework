@@ -48,6 +48,26 @@ export function scoreRatio(score, item) {
   return Math.min(1, score / max)
 }
 
+/** Оценка по шкале 10 (доля × 10, как в среднем) или null, если задание не сдано. */
+export function scoreOnTen(score, item) {
+  const ratio = scoreRatio(score, item)
+  return ratio === null ? null : ratio * 10
+}
+
+/** Оценка по шкале 10 для таблицы: целое без дробной части, иначе один знак («7,5», «6,7», «10»). */
+export function formatTenScore(value) {
+  const rounded = Math.round(value * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : formatScore(rounded)
+}
+
+/** Подпись «X из Y» (верных ответов из вопросов теста) или null, если счёта нет в данных. */
+export function correctOfTotal(score, item) {
+  const total = Number(item?.max)
+  const correct = Number(score)
+  if (score === undefined || score === null || !Number.isFinite(correct) || !Number.isFinite(total) || total <= 0) return null
+  return `${Math.min(Math.max(Math.round(correct), 0), total)} из ${total}`
+}
+
 /** Сколько заданий студента имеют оценку. */
 export const gradedCount = (row, items) => items.filter((item) => scoreRatio(row?.[item.id], item) !== null).length
 
@@ -71,6 +91,20 @@ export function avgStatus(avg) {
   if (avg < LAGGING_AVG) return 'low'
   if (avg >= EXCELLENT_AVG) return 'top'
   return null
+}
+
+/** Порог «сдано» для ДЗ: у заданий нет собственного проходного балла, поэтому 60% от максимума (6 из 10). */
+export const HOMEWORK_PASS_RATIO = 0.6
+
+/**
+ * Тон ячейки журнала — только «сдано» / «не сдано» / «нет оценки».
+ * Тест: флаг зачёта с сервера (`passed`), ДЗ (и тест без флага) — доля от максимума против порога.
+ * 'good' — сдано (синий), 'low' — не сдано (бордовый), 'none' — нет оценки.
+ */
+export function passTone(ratio, { isTest = false, passed } = {}) {
+  if (ratio === null) return 'none'
+  if (isTest && typeof passed === 'boolean') return passed ? 'good' : 'low'
+  return ratio >= HOMEWORK_PASS_RATIO - 1e-9 ? 'good' : 'low'
 }
 
 export const formatScore = (value) => value.toFixed(1).replace('.', ',')

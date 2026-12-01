@@ -245,6 +245,7 @@ export function createTeacherPeopleRouter({ prisma, ownCourse }) {
       select: { testId: true, studentId: true, score: true, passed: true, invalid: true },
     })
     const testStats = {}
+    const bestPassed = new Map() // studentId -> { 'test:<id>': passed лучшей действительной попытки }
     for (const item of items.filter((i) => i.type === 'test')) {
       const mine = finished.filter((a) => a.testId === item.id)
       const counted = mine.filter((a) => !a.invalid)
@@ -252,6 +253,9 @@ export function createTeacherPeopleRouter({ prisma, ownCourse }) {
       for (const a of counted) {
         const prev = bestBy.get(a.studentId)
         if (!prev || (a.score ?? 0) > (prev.score ?? 0)) bestBy.set(a.studentId, a)
+      }
+      for (const [studentId, a] of bestBy) {
+        bestPassed.set(studentId, { ...(bestPassed.get(studentId) ?? {}), [item.key]: Boolean(a.passed) })
       }
       const distribution = [0, 0, 0, 0, 0] // 0–20, 21–40, 41–60, 61–80, 81–100 (лучший балл студента)
       for (const a of bestBy.values()) distribution[Math.min(4, Math.max(0, Math.ceil((a.score ?? 0) / 20) - 1))] += 1
@@ -272,6 +276,8 @@ export function createTeacherPeopleRouter({ prisma, ownCourse }) {
           studentId: e.studentId,
           ...personDto(e.student),
           grades: Object.fromEntries([...g].map(([key, v]) => [key, v.score])),
+          // зачтён ли тест: флаг лучшей действительной попытки (ключа нет — попыток нет)
+          passed: bestPassed.get(e.studentId) ?? {},
           avg: summary.avg,
           avgStatus: summary.avgStatus,
           gradedCount: summary.gradedCount,

@@ -43,9 +43,12 @@ const courseView = async () => (await client.get(`/api/student/courses/${f.cours
 
 describe('попытка с нарушением правил — не учитывается нигде', () => {
   it('ответ студенту: «Не засчитан — нарушение правил», причина, нарушения, без правильных ответов и балла', async () => {
-    // сначала зачёт, чтобы разбор в принципе был доступен по другим попыткам
+    const { id, finish } = await invalidAttempt(f.right)
+    // после зачёта (новую попытку после него начать нельзя) разбор по недействительной попытке всё равно закрыт
     await takeTest(client, student, f.test.id, f.right)
-    const { finish } = await invalidAttempt(f.right)
+    const afterPass = await client.get(`/api/attempts/${id}`, { token: student })
+    assert.equal(afterPass.body.reviewAvailable, false)
+    assert.ok(!JSON.stringify(afterPass.body).includes('isCorrect'))
     const body = finish.body
     assert.equal(body.attempt.invalid, true)
     assert.equal(body.attempt.passed, false)
@@ -69,6 +72,7 @@ describe('попытка с нарушением правил — не учит�
     assert.equal(row.grades[`test:${f.test.id}`], 1, 'в журнале 1 из 2 по действительной попытке')
     assert.equal(row.avg, 5, 'средний балл по шкале 10: 1/2 → 5')
     assert.equal(row.gradedCount, 1)
+    assert.equal(row.passed[`test:${f.test.id}`], false, 'зачёт по лучшей действительной попытке (50 % < 60 %)')
 
     const stats = book.testStats[`test:${f.test.id}`]
     assert.equal(stats.attempts, 1)
@@ -89,6 +93,7 @@ describe('попытка с нарушением правил — не учит�
 
     const row = studentRow(await gradebook())
     assert.equal(row.grades[`test:${f.test.id}`], undefined)
+    assert.equal(row.passed[`test:${f.test.id}`], undefined, 'без действительных попыток флага зачёта нет')
     assert.equal(row.avg, null)
     assert.equal(row.gradedCount, 0)
     assert.equal((await gradebook()).testStats[`test:${f.test.id}`].students, 0)
@@ -127,9 +132,9 @@ describe('попытка с нарушением правил — не учит�
   })
 
   it('после зачёта недействительная попытка не раскрывает ответы, но лучший результат берётся из действительных', async () => {
+    const bad = await invalidAttempt(f.wrong)
     const ok = await takeTest(client, student, f.test.id, [f.right[0], { questionId: f.q2.id, optionIds: [f.q2.options[0].id, f.q2.options[1].id] }])
     assert.equal(ok.finish.body.attempt.passed, true)
-    const bad = await invalidAttempt(f.wrong)
     const review = await client.get(`/api/attempts/${bad.id}`, { token: student })
     assert.equal(review.body.reviewAvailable, false)
     assert.ok(!JSON.stringify(review.body).includes('isCorrect'))
@@ -233,6 +238,7 @@ describe('попытка ниже проходного балла без нар�
 
     assert.equal((await courseView()).modules[1].unlocked, true)
     assert.equal(studentRow(await gradebook()).grades[`test:${f.test.id}`], 2)
+    assert.equal(studentRow(await gradebook()).passed[`test:${f.test.id}`], true)
     const stats = (await gradebook()).testStats[`test:${f.test.id}`]
     assert.equal(stats.passed, 1)
     assert.equal(stats.attempts, 2)

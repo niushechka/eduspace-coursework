@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import * as teacherApi from '../../api/teacher'
 import Avatar from '../../components/Avatar'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
@@ -52,7 +51,6 @@ export default function StudentsPage() {
   const [flash, setFlash] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [busyId, setBusyId] = useState(null)
-  const [violState, setViolState] = useState({ courseId: null, byStudent: {} })
 
   const activeCourseId = pickedCourseId
     ? Number(pickedCourseId)
@@ -60,24 +58,8 @@ export default function StudentsPage() {
 
   useEffect(() => {
     if (!activeCourseId) return undefined
-    let active = true
     loadCourseStudents(activeCourseId).catch(() => {})
-    teacherApi
-      .getViolations({ course: activeCourseId })
-      .then((items) => {
-        if (!active) return
-        const byStudent = {}
-        for (const item of items) {
-          byStudent[item.studentId] = (byStudent[item.studentId] ?? 0) + 1
-        }
-        setViolState({ courseId: activeCourseId, byStudent })
-      })
-      .catch(() => {
-        if (active) setViolState({ courseId: activeCourseId, byStudent: {} })
-      })
-    return () => {
-      active = false
-    }
+    return undefined
   }, [activeCourseId, loadCourseStudents])
 
   const courseStudentsData = activeCourseId ? data.courseStudents?.[activeCourseId] : null
@@ -87,7 +69,6 @@ export default function StudentsPage() {
     member.name.toLowerCase().includes(search.trim().toLowerCase()),
   )
   const activeCount = allMembers.filter((member) => member.status === 'active').length
-  const violationsMap = violState.courseId === activeCourseId ? violState.byStudent : {}
 
   const handleAccept = async (request) => {
     if (busyId) return
@@ -237,7 +218,6 @@ export default function StudentsPage() {
             {members.map((member) => {
               const status = member.avgStatus
               const expelled = member.status === 'expelled'
-              const violationsCount = violationsMap[member.studentId] ?? 0
               const last = formatRelativeDays(member.lastActiveAt)
               const busy = busyId === `mem-${member.enrollmentId}`
               return (
@@ -252,16 +232,6 @@ export default function StudentsPage() {
                         <Link className="person-link" to={`/teacher/students/${member.studentId}?course=${activeCourseId}`}>
                           {member.name}
                         </Link>
-                        {violationsCount > 0 && (
-                          <span
-                            className="who__viol"
-                            title={`Нарушения на тестах: ${violationsCount}`}
-                            aria-label={`Нарушения на тестах: ${violationsCount}`}
-                            role="img"
-                          >
-                            !
-                          </span>
-                        )}
                       </div>
                       <div className="who__sub">{member.email}</div>
                     </div>

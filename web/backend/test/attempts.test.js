@@ -57,6 +57,41 @@ describe('начало попытки и лимит', () => {
     assert.equal(info.body.canStart, false)
   })
 
+  it('зачтённый тест нельзя пройти заново: 409 TEST_ALREADY_PASSED, canStart = false, попытки не создаются', async () => {
+    assert.equal((await takeTest(client, student, f.test.id, f.right)).finish.body.attempt.passed, true)
+    const again = await client.post(`/api/tests/${f.test.id}/attempts`, {}, { token: student })
+    assert.equal(again.status, 409)
+    assert.equal(again.body.error.code, 'TEST_ALREADY_PASSED')
+    assert.equal(await ctx.prisma.testAttempt.count(), 1)
+
+    const info = await client.get(`/api/tests/${f.test.id}`, { token: student })
+    assert.equal(info.body.passed, true)
+    assert.equal(info.body.canStart, false)
+  })
+
+  it('не зачтённый тест можно пройти ещё раз в пределах лимита', async () => {
+    assert.equal((await takeTest(client, student, f.test.id, f.wrong)).finish.body.attempt.passed, false)
+    const info = await client.get(`/api/tests/${f.test.id}`, { token: student })
+    assert.equal(info.body.canStart, true)
+    const second = await client.post(`/api/tests/${f.test.id}/attempts`, {}, { token: student })
+    assert.equal(second.status, 201)
+    assert.equal(second.body.attempt.n, 2)
+  })
+
+  it('недействительная попытка (нарушение правил) не блокирует новую, даже при 100 %', async () => {
+    const start = await client.post(`/api/tests/${f.test.id}/attempts`, {}, { token: student })
+    await client.post(`/api/attempts/${start.body.attempt.id}/violations`, { type: 'tab_hidden' }, { token: student })
+    const finish = await client.post(`/api/attempts/${start.body.attempt.id}/finish`, { answers: f.right }, { token: student })
+    assert.equal(finish.body.attempt.passed, false)
+    assert.equal(finish.body.attempt.invalid, true)
+
+    const info = await client.get(`/api/tests/${f.test.id}`, { token: student })
+    assert.equal(info.body.canStart, true)
+    const retake = await client.post(`/api/tests/${f.test.id}/attempts`, {}, { token: student })
+    assert.equal(retake.status, 201)
+    assert.equal(retake.body.attempt.n, 2)
+  })
+
   it('тест без вопросов и закрытый модуль недоступны', async () => {
     const empty = await ctx.prisma.test.create({ data: { courseId: f.course.id, moduleId: f.m1.id, title: 'Пустой', orderIndex: 9 } })
     assert.equal((await client.post(`/api/tests/${empty.id}/attempts`, {}, { token: student })).body.error.code, 'NO_QUESTIONS')

@@ -19,6 +19,16 @@ import TestRulesDialog from './TestRulesDialog'
 import TestRunner from './TestRunner'
 import './TestPage.css'
 
+const EMPTY = '—'
+
+/** Число или «—»: сервер не отдаёт студенту балл недействительной попытки (null). */
+const numOrDash = (value) => (value === null || value === undefined ? EMPTY : value)
+const percentOrDash = (value) => (value === null || value === undefined ? EMPTY : `${value}%`)
+const scoreLine = (attempt) =>
+  attempt.correct === null || attempt.correct === undefined
+    ? EMPTY
+    : `${attempt.correct} / ${numOrDash(attempt.total)} (${percentOrDash(attempt.score)})`
+
 export default function TestPage() {
   const { courseId, testId } = useParams()
   return <TestScreen key={`${courseId}/${testId}`} courseId={courseId} testId={testId} />
@@ -62,7 +72,7 @@ function TestScreen({ courseId, testId }) {
     if (!requestKey) return undefined
     let active = true
     Promise.allSettled([
-      loadCourseDetail(numCourseId, { force: true }),
+      loadCourseDetail(numCourseId),
       attemptsApi.getTest(numTestId),
     ]).then(([courseRes, testRes]) => {
       if (!active) return
@@ -140,7 +150,8 @@ function TestScreen({ courseId, testId }) {
   const passingScore = test.passingScore ?? 60
   const timeLimitMin = test.timeLimitMin ?? 20
   const passCount = questionsCount ? Math.ceil((passingScore / 100) * questionsCount) : null
-  const canStart = !locked && questionsCount > 0 && (Boolean(inProgress) || left > 0)
+  // зачтённый тест повторно пройти нельзя
+  const canStart = !passed && !locked && questionsCount > 0 && (Boolean(inProgress) || left > 0)
 
   const handleStart = async () => {
     if (starting) return
@@ -247,10 +258,9 @@ function TestScreen({ courseId, testId }) {
           {last ? ' · последняя попытка' : ''}
         </p>
         <p className="done__sum">
-          Правильных ответов: {attempt.correct} из {attempt.total}
           {invalid
-            ? '. Балл не учитывается.'
-            : ` (${attempt.score}%). ${attempt.passed ? 'Попытка зачтена.' : `Не зачтено: нужно не меньше ${passingScore}%.`}`}
+            ? 'Балл не учитывается.'
+            : `Правильных ответов: ${numOrDash(attempt.correct)} из ${numOrDash(attempt.total)} (${percentOrDash(attempt.score)}). ${attempt.passed ? 'Попытка зачтена.' : `Не зачтено: нужно не меньше ${passingScore}%.`}`}
         </p>
         {invalid && (
           <>
@@ -290,7 +300,7 @@ function TestScreen({ courseId, testId }) {
     )
   }
 
-  const rulesDialog = rulesOpen && questionsCount > 0 && (
+  const rulesDialog = rulesOpen && canStart && (
     <TestRulesDialog
       title={test.title}
       facts={[
@@ -313,8 +323,8 @@ function TestScreen({ courseId, testId }) {
     const resLeft = Math.max(0, resMax - used)
 
     const stats = [
-      { value: `${attempt.correct} / ${attempt.total}`, label: 'правильных ответов', tone: 'dark' },
-      { value: `${attempt.score}%`, label: `проходной порог — ${resPassing}%`, tone: 'paper' },
+      { value: `${numOrDash(attempt.correct)} / ${numOrDash(attempt.total)}`, label: 'правильных ответов', tone: 'dark' },
+      { value: percentOrDash(attempt.score), label: `проходной порог — ${resPassing}%`, tone: 'paper' },
       { value: formatClock(attempt.durationSec ?? 0), label: `из ${formatClock(resLimit * 60)} минут`, tone: 'paper' },
       attempt.invalid
         ? { value: 'Не засчитан', label: 'нарушение правил', tone: 'truffle' }
@@ -330,7 +340,7 @@ function TestScreen({ courseId, testId }) {
           title={`Результат: ${test.title.charAt(0).toLowerCase()}${test.title.slice(1)}`}
           sub={`${course.title} · попытка ${attempt.n} из ${resMax} · завершена ${formatDateTime(attempt.finishedAt)}`}
           right={
-            resLeft > 0 ? (
+            resLeft > 0 && !passed && !attempt.passed ? (
               <Button kind="secondary" onClick={() => setRulesOpen(true)}>
                 Пройти тест ещё раз (осталось {resLeft})
               </Button>
@@ -364,7 +374,7 @@ function TestScreen({ courseId, testId }) {
   const rows = finishedAttempts.map((attempt) => [
     `Попытка ${attempt.n}`,
     formatDateTime(attempt.finishedAt),
-    `${attempt.correct} / ${attempt.total} (${attempt.score}%)`,
+    scoreLine(attempt),
     formatClock(attempt.durationSec ?? 0),
     <Tag key="s" tone={attempt.passed ? 'blue' : 'truffle'}>
       {attempt.invalid ? 'Не засчитан' : attempt.passed ? 'Зачтено' : 'Не зачтено'}
@@ -430,7 +440,9 @@ function TestScreen({ courseId, testId }) {
           </p>
 
           <div className="test__start">
-            {locked ? (
+            {passed ? (
+              <p className="test__note">Тест пройден. Повторное прохождение недоступно.</p>
+            ) : locked ? (
               <p className="test__note">Модуль пока закрыт: завершите предыдущие уроки и тесты.</p>
             ) : questionsCount === 0 ? (
               <p className="test__note">Вопросы к этому тесту ещё не опубликованы.</p>
@@ -442,7 +454,7 @@ function TestScreen({ courseId, testId }) {
               <p className="test__note">Все попытки использованы.</p>
             ) : (
               <Button onClick={() => setRulesOpen(true)} disabled={!canStart || starting}>
-                {passed ? 'Улучшить результат' : 'Начать тест'}, попытка {used + 1} из {maxAttempts}
+                Начать тест, попытка {used + 1} из {maxAttempts}
               </Button>
             )}
           </div>

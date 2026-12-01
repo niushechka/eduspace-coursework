@@ -252,7 +252,6 @@ function TestCard({ test, open, onToggle, pickedN, onPick }) {
                   <tbody>
                     {attempts.map((attempt) => {
                       const active = attempt.n === selected?.n
-                      const vCount = attempt.violations?.length ?? 0
                       return (
                         <tr key={attempt.id} className={active ? 'atable__row atable__row--active' : 'atable__row'}>
                           <td className="atable__num">{attempt.n}</td>
@@ -265,7 +264,6 @@ function TestCard({ test, open, onToggle, pickedN, onPick }) {
                             <Tag tone={attempt.invalid ? 'truffle' : attempt.passed ? 'blue' : 'truffle'}>
                               {attempt.invalid ? 'Не засчитан' : attempt.passed ? 'Зачтено' : 'Не зачтено'}
                             </Tag>
-                            {vCount > 0 && <span className="stest__viol">Нарушение: {vCount}</span>}
                           </td>
                           <td className="atable__act">
                             <button

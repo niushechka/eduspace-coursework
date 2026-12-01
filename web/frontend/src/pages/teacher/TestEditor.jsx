@@ -268,7 +268,6 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
                               })
                             }
                           />
-                          {opt.correct && <span className="option-row__right">верный</span>}
                           <button
                             type="button"
                             className="tbtn option-row__remove"
