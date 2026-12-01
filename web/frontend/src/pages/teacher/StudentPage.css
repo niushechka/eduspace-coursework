@@ -470,7 +470,7 @@
   padding: 12px 14px;
   background: var(--pal);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-block);
 }
 
 .trend__title {
@@ -519,7 +519,7 @@
   width: 100%;
   min-height: 2px;
   background: var(--blue);
-  border-radius: 3px 3px 0 0;
+  border-radius: 0;
 }
 
 .trend__bar--low {
@@ -576,7 +576,7 @@
   background: var(--pal);
   border: 1px solid var(--line);
   border-left-width: 3px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-block);
 }
 
 .q--ok {
@@ -660,7 +660,7 @@
   font-size: 15px;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-block);
 }
 
 .qo__text {

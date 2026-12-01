@@ -168,7 +168,7 @@
   color: var(--blue);
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 

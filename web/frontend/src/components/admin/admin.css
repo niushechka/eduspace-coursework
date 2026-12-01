@@ -41,7 +41,7 @@
   color: var(--blue);
   background: var(--blue-soft);
   border-left: 3px solid var(--blue);
-  border-radius: var(--radius);
+  border-radius: var(--radius-block);
 }
 
 .admin-flash--error {

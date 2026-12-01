@@ -47,8 +47,10 @@
 
   --font: 'Golos Text', 'Segoe UI', system-ui, sans-serif;
 
-  --radius: 6px;
-  --radius-card: 8px;
+  --radius-block: 0;
+  --radius-control: 2px;
+  --radius: var(--radius-control);
+  --radius-card: var(--radius-block);
 
   --gutter: 56px;
   --page-max: 1480px;

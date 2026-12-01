@@ -41,7 +41,7 @@
   font-size: 15px;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-block);
 }
 
 .rules-dialog__list {

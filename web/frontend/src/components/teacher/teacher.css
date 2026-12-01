@@ -6,7 +6,7 @@
   color: var(--blue);
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 
@@ -30,9 +30,15 @@
 }
 
 .tbtn--arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 26px;
-  font-size: 16px;
   line-height: 1;
+}
+
+.tbtn--arrow svg {
+  display: block;
 }
 
 .notice {
@@ -45,7 +51,7 @@
   color: var(--abyss);
   background: var(--flame-soft);
   border-left: 3px solid var(--flame);
-  border-radius: var(--radius);
+  border-radius: var(--radius-block);
 }
 
 .notice--danger {

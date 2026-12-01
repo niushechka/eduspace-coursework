@@ -4,7 +4,7 @@
   gap: 20px;
   padding: 4px;
   border: 1px dashed transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-block);
 }
 
 .avatar-uploader--drag {
