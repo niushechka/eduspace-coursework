@@ -59,7 +59,7 @@
   color: var(--abyss);
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--radius-control);
 }
 
 .search-page__chip:hover {
@@ -151,7 +151,12 @@
 }
 
 .search-result__go {
+  display: inline-flex;
   color: var(--truffle);
+}
+
+.search-result__go svg {
+  display: block;
 }
 
 @media (max-width: 560px) {

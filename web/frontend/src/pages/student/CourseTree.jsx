@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Eyebrow from '../../components/Eyebrow'
+import Chevron from '../../components/icons/Chevron'
 import { itemPath } from '../../utils/learning'
 import './CourseTree.css'
 
@@ -30,7 +31,7 @@ export default function CourseTree({ courseId, modules = [], activeKey }) {
               onClick={() => setOverrides((prev) => ({ ...prev, [module.id]: !open }))}
             >
               <span className="tree__chevron" aria-hidden="true">
-                {open ? '▾' : '▸'}
+                <Chevron />
               </span>
               <span className="tree__title">{module.title}</span>
               <span className="tree__count">

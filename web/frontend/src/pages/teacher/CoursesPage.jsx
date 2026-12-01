@@ -55,7 +55,7 @@ export default function CoursesPage() {
               return (
                 <li key={course.id} className="course-list__item">
                   <div className="course-list__cover">
-                    <CourseCover variant={course.cover} height={56} radius={6} />
+                    <CourseCover variant={course.cover} height={56} radius={0} />
                   </div>
                   <div className="course-list__text">
                     <Link to={`/teacher/courses/${course.id}`} className="course-list__title">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useCatalog } from '../../api/useCatalog'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
@@ -214,9 +214,6 @@ export default function CatalogPage({ tab = 'catalog' }) {
       return (
         <div className="catalog__card-row">
           <Tag tone="blue">Вы записаны</Tag>
-          <Button kind="ghost" size="sm" to={`/courses/${course.id}`}>
-            Учиться →
-          </Button>
         </div>
       )
     }
@@ -259,10 +256,18 @@ export default function CatalogPage({ tab = 'catalog' }) {
     return [
       <div className="my-course" key="course">
         <div className="my-course__cover">
-          <CourseCover variant={course.cover ?? course.id % 6} height={44} radius={5} />
+          <CourseCover variant={course.cover ?? course.id % 6} height={44} radius={0} />
         </div>
         <div>
-          <div className="my-course__title">{course.title}</div>
+          <div className="my-course__title">
+            {enrolled && !blocked ? (
+              <Link className="my-course__link" to={`/courses/${course.id}`}>
+                {course.title}
+              </Link>
+            ) : (
+              course.title
+            )}
+          </div>
           <div className="my-course__teacher">{course.teacher?.name ?? ''}</div>
         </div>
       </div>,
@@ -307,11 +312,6 @@ export default function CatalogPage({ tab = 'catalog' }) {
           </>
         ) : enrolled ? (
           <>
-            {!blocked && (
-              <Button kind="secondary" size="sm" to={`/courses/${course.id}`}>
-                {completed ? 'Повторить' : 'Учиться'}
-              </Button>
-            )}
             {!completed && (
               <Button kind="danger" size="sm" onClick={() => setConfirmId(course.id)}>
                 Отписаться
@@ -515,7 +515,14 @@ export default function CatalogPage({ tab = 'catalog' }) {
               <>
                 <div className="catalog__grid">
                   {visible.map((course) => (
-                    <CourseCard key={course.id} course={course} footer={enrollmentFooter(course)} />
+                    <CourseCard
+                      key={course.id}
+                      course={course}
+                      titleTo={
+                        data.enrollments?.[course.id]?.uiStatus === 'enrolled' ? `/courses/${course.id}` : undefined
+                      }
+                      footer={enrollmentFooter(course)}
+                    />
                   ))}
                 </div>
                 <Pagination

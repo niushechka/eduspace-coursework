@@ -4,6 +4,7 @@ import AdminLayout from '../../components/AdminLayout'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import HighlightedText from '../../components/HighlightedText'
+import Chevron from '../../components/icons/Chevron'
 import PageHeader from '../../components/PageHeader'
 import Pagination from '../../components/Pagination'
 import StudentLayout from '../../components/StudentLayout'
@@ -70,7 +71,7 @@ function ResultRow({ item, query, onAction }) {
         <Link to={item.to} className="search-result__row search-result__link">
           {body}
           <span className="search-result__go" aria-hidden="true">
-            →
+            <Chevron direction="right" />
           </span>
         </Link>
       )}

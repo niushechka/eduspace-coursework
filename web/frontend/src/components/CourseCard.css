@@ -46,6 +46,16 @@
   color: var(--abyss);
 }
 
+.course-card__link {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+
+.course-card__link:hover {
+  text-decoration: underline;
+}
+
 .course-card__teacher {
   font-size: 15px;
   color: var(--muted);

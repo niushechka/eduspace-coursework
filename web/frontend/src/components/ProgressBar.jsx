@@ -6,7 +6,7 @@ export default function ProgressBar({ value, dark = false, height = 6, label = '
   return (
     <div
       className={dark ? 'progress progress--dark' : 'progress'}
-      style={{ height, borderRadius: height }}
+      style={{ height, borderRadius: 0 }}
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}

@@ -27,9 +27,25 @@
 }
 
 .tree__chevron {
-  width: 12px;
+  display: inline-flex;
   flex-shrink: 0;
-  color: var(--muted);
+  color: currentColor;
+  transform: rotate(-90deg);
+  transition: transform 150ms ease;
+}
+
+.tree__chevron svg {
+  display: block;
+}
+
+.tree__head[aria-expanded='true'] .tree__chevron {
+  transform: rotate(0deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree__chevron {
+    transition: none;
+  }
 }
 
 .tree__title {

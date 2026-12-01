@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Avatar from './Avatar'
+import Chevron from './icons/Chevron'
 import './UserMenu.css'
 
 /**
@@ -54,15 +55,7 @@ export default function UserMenu({ user, links, onLogout, variant = 'dark' }) {
           <span className="user-menu__role">{user.roleLabel}</span>
         </span>
         <span className="user-menu__caret" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" focusable="false">
-            <path
-              d="M3.5 6 8 10.5 12.5 6"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <Chevron />
         </span>
       </button>
 
@@ -79,7 +72,7 @@ export default function UserMenu({ user, links, onLogout, variant = 'dark' }) {
               {link.label}
               {link.primary && (
                 <span className="user-menu__arrow" aria-hidden="true">
-                  →
+                  <Chevron direction="right" />
                 </span>
               )}
             </Link>

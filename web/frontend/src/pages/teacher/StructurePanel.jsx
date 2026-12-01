@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import Button from '../../components/Button'
+import Chevron from '../../components/icons/Chevron'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { useTeacherData } from '../../context/useTeacherData'
 import { useAttachmentCounts } from '../../hooks/useAttachments'
@@ -114,7 +115,7 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
                         disabled={busy || moduleIndex === 0}
                         onClick={() => runAction(() => moveModule(course.id, module.id, -1))}
                       >
-                        ↑
+                        <Chevron direction="up" />
                       </button>
                       <button
                         type="button"
@@ -123,7 +124,7 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
                         disabled={busy || moduleIndex === course.modules.length - 1}
                         onClick={() => runAction(() => moveModule(course.id, module.id, 1))}
                       >
-                        ↓
+                        <Chevron direction="down" />
                       </button>
                       <button type="button" className="tbtn" onClick={() => startRename(module)}>
                         Изменить
@@ -172,7 +173,7 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
                             disabled={busy || index === 0}
                             onClick={() => runAction(() => moveItem(course.id, item.type, item.id, -1))}
                           >
-                            ↑
+                            <Chevron direction="up" />
                           </button>
                           <button
                             type="button"
@@ -181,7 +182,7 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
                             disabled={busy || index === module.items.length - 1}
                             onClick={() => runAction(() => moveItem(course.id, item.type, item.id, 1))}
                           >
-                            ↓
+                            <Chevron direction="down" />
                           </button>
                         </>
                       )}

@@ -277,7 +277,7 @@ export default function CoursesPage() {
               <li key={course.id} className={course.isBlocked ? 'crs__item crs__item--blocked' : 'crs__item'}>
                 <div className="crs__row">
                   <div className="crs__cover">
-                    <CourseCover variant={course.cover} height={48} radius={5} />
+                    <CourseCover variant={course.cover} height={48} radius={0} />
                   </div>
                   <div className="crs__main">
                     <div className="crs__title">{course.title}</div>
