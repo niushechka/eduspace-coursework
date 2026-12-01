@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { canOpenAttachment, downloadAttachment, getExtension, openAttachment, readAttachmentText } from '../../api/attachments'
 import Avatar from '../../components/Avatar'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
@@ -10,12 +12,13 @@ import Tabs from '../../components/Tabs'
 import Tag from '../../components/Tag'
 import TeacherLayout from '../../components/TeacherLayout'
 import { useTeacherData } from '../../context/useTeacherData'
-import { people, sampleFiles, submissionStatusMeta } from '../../data/teacherData'
 import { formatSize } from '../../utils/format'
-import { courseItems, formatDue, shortName } from '../../utils/teacher'
+import { formatDateTime } from '../../utils/proctoring'
+import { courseItems, formatDue, shortName, submissionStatusMeta } from '../../utils/teacher'
 import './ReviewPage.css'
 
 const statusTabs = ['review', 'rework', 'accepted']
+const TEXT_PREVIEW_EXT = new Set(['txt', 'md', 'csv', 'json', 'py', 'sql', 'js', 'jsx', 'ts', 'tsx', 'css', 'html'])
 
 const verdicts = [
   { value: 'accepted', label: 'Принято' },
@@ -24,10 +27,11 @@ const verdicts = [
 
 /** Форма оценки: баллы, статус, комментарий студенту. */
 function ReviewForm({ submission, max, hasNext, onSave }) {
-  const [grade, setGrade] = useState(submission.grade === null ? '' : String(submission.grade))
+  const [grade, setGrade] = useState(submission.grade === null || submission.grade === undefined ? '' : String(submission.grade))
   const [verdict, setVerdict] = useState(submission.status === 'rework' ? 'rework' : 'accepted')
-  const [feedback, setFeedback] = useState(submission.feedback)
+  const [feedback, setFeedback] = useState(submission.feedback ?? '')
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
 
   const validate = () => {
     const next = {}
@@ -39,13 +43,25 @@ function ReviewForm({ submission, max, hasNext, onSave }) {
     return Object.keys(next).length === 0
   }
 
-  const save = (openNext) => (event) => {
+  const save = (openNext) => async (event) => {
     event.preventDefault()
-    if (!validate()) return
-    onSave(
-      { status: verdict, grade: grade.trim() ? Number(grade) : null, feedback: feedback.trim() },
-      openNext,
-    )
+    if (saving || !validate()) return
+    setSaving(true)
+    try {
+      await onSave(
+        { status: verdict, grade: grade.trim() ? Number(grade) : null, feedback: feedback.trim() },
+        openNext,
+      )
+    } catch (err) {
+      const fields = err?.fields ?? {}
+      setErrors({
+        grade: fields.grade ?? '',
+        feedback: fields.feedback ?? '',
+        form: !fields.grade && !fields.feedback ? err?.message ?? 'Не удалось сохранить оценку' : '',
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -61,7 +77,7 @@ function ReviewForm({ submission, max, hasNext, onSave }) {
           value={grade}
           onChange={(event) => {
             setGrade(event.target.value)
-            setErrors((prev) => ({ ...prev, grade: '' }))
+            setErrors((prev) => ({ ...prev, grade: '', form: '' }))
           }}
           error={errors.grade}
         />
@@ -99,19 +115,24 @@ function ReviewForm({ submission, max, hasNext, onSave }) {
         value={feedback}
         onChange={(event) => {
           setFeedback(event.target.value)
-          setErrors((prev) => ({ ...prev, feedback: '' }))
+          setErrors((prev) => ({ ...prev, feedback: '', form: '' }))
         }}
         error={errors.feedback}
         hint={verdict === 'rework' ? 'Обязателен при возврате на доработку.' : undefined}
       />
+      {errors.form && (
+        <p className="editor__error" role="alert">
+          {errors.form}
+        </p>
+      )}
       <div className="verdict__actions">
         {hasNext && (
-          <Button kind="dark" type="button" onClick={save(true)}>
-            Сохранить и открыть следующую
+          <Button kind="dark" type="button" disabled={saving} onClick={save(true)}>
+            {saving ? 'Сохраняем…' : 'Сохранить и открыть следующую'}
           </Button>
         )}
-        <Button kind={hasNext ? 'secondary' : 'dark'} type="submit">
-          Сохранить
+        <Button kind={hasNext ? 'secondary' : 'dark'} type="submit" disabled={saving}>
+          {saving ? 'Сохраняем…' : 'Сохранить'}
         </Button>
       </div>
     </form>
@@ -119,19 +140,26 @@ function ReviewForm({ submission, max, hasNext, onSave }) {
 }
 
 export default function ReviewPage() {
-  const { data, reviewSubmission } = useTeacherData()
+  const { data, loading, error, reload, reviewSubmission } = useTeacherData()
+  const [searchParams] = useSearchParams()
+  const linked = data.submissions.find((item) => String(item.id) === String(searchParams.get('work')))
   const [courseFilter, setCourseFilter] = useState('all')
-  const [tab, setTab] = useState('review')
+  const [pickedTab, setPickedTab] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
-  const [openFile, setOpenFile] = useState(null)
+  const [preview, setPreview] = useState(null) // { fileId, text, loading, error }
   const [flash, setFlash] = useState('')
 
-  const inCourse = data.submissions.filter((item) => courseFilter === 'all' || item.courseId === courseFilter)
+  const tab = pickedTab ?? (linked?.status && statusTabs.includes(linked.status) ? linked.status : 'review')
+  const activeSelectedId = selectedId ?? linked?.id ?? null
+
+  const inCourse = data.submissions.filter(
+    (item) => courseFilter === 'all' || String(item.courseId) === String(courseFilter),
+  )
   const counts = Object.fromEntries(
     statusTabs.map((status) => [status, inCourse.filter((item) => item.status === status).length]),
   )
   const list = inCourse.filter((item) => item.status === tab)
-  const selected = list.find((item) => item.id === selectedId) ?? list[0] ?? null
+  const selected = list.find((item) => item.id === activeSelectedId) ?? list[0] ?? null
 
   const tabItems = [
     { key: 'review', label: `На проверке · ${counts.review}` },
@@ -141,33 +169,50 @@ export default function ReviewPage() {
 
   const courseOptions = [
     { value: 'all', label: 'Все курсы' },
-    ...data.courses.map((course) => ({ value: course.id, label: course.title })),
+    ...data.courses.map((course) => ({ value: String(course.id), label: course.title })),
   ]
 
   const describe = (submission) => {
     const course = data.courses.find((item) => item.id === submission.courseId)
-    const item = course ? courseItems(course).find((entry) => entry.id === submission.hwId) : null
+    const detail = data.courseDetails?.[submission.courseId] ?? course
+    const item = detail ? courseItems(detail).find((entry) => entry.type === 'homework' && entry.id === submission.homeworkId) : null
     return { course, item }
   }
 
-  const handleSave = ({ status, grade, feedback }, openNext) => {
+  const handleSave = async ({ status, grade, feedback }, openNext) => {
     const index = list.findIndex((item) => item.id === selected.id)
     const next = list[index + 1] ?? list[index - 1] ?? null
-    // TODO: PATCH /submissions/:id, когда появится бэкенд
-    reviewSubmission(selected.id, { status, grade, feedback })
-    setFlash(`Работа «${people[selected.studentId].name}» сохранена: ${submissionStatusMeta[status].label}.`)
-    setOpenFile(null)
+    await reviewSubmission(selected.id, { status, grade, feedback })
+    setFlash(`Работа «${selected.studentName}» сохранена: ${submissionStatusMeta[status].label}.`)
+    setPreview(null)
     if (openNext && next && tab === 'review') setSelectedId(next.id)
     else setSelectedId(null)
   }
 
+  const handlePreviewText = async (file) => {
+    if (preview?.fileId === file.id) {
+      setPreview(null)
+      return
+    }
+    setPreview({ fileId: file.id, text: '', loading: true, error: '' })
+    try {
+      const text = await readAttachmentText(file)
+      setPreview({ fileId: file.id, text, loading: false, error: '' })
+    } catch (err) {
+      setPreview({
+        fileId: file.id,
+        text: '',
+        loading: false,
+        error: err instanceof Error ? err.message : 'Не удалось открыть файл',
+      })
+    }
+  }
+
   const detail = selected ? describe(selected) : null
-  const person = selected ? people[selected.studentId] : null
   const member = selected
-    ? (data.enrollments[selected.courseId] ?? []).find((m) => m.studentId === selected.studentId)
+    ? (data.courseStudents?.[selected.courseId]?.items ?? []).find((m) => m.studentId === selected.studentId)
     : null
-  const file = selected ? sampleFiles[selected.hwId] : null
-  const max = detail?.item?.max ?? 10
+  const max = selected?.max ?? detail?.item?.max ?? 10
 
   return (
     <TeacherLayout>
@@ -182,6 +227,7 @@ export default function ReviewPage() {
             onChange={(event) => {
               setCourseFilter(event.target.value)
               setSelectedId(null)
+              setPreview(null)
             }}
           />
         }
@@ -192,9 +238,9 @@ export default function ReviewPage() {
         active={tab}
         label="Статусы работ"
         onChange={(key) => {
-          setTab(key)
+          setPickedTab(key)
           setSelectedId(null)
-          setOpenFile(null)
+          setPreview(null)
         }}
       />
 
@@ -204,7 +250,18 @@ export default function ReviewPage() {
         </p>
       )}
 
-      {list.length === 0 ? (
+      {error && data.submissions.length === 0 ? (
+        <Card className="review__empty">
+          <p>{error}</p>
+          <Button kind="secondary" size="sm" onClick={reload}>
+            Повторить
+          </Button>
+        </Card>
+      ) : loading && data.submissions.length === 0 ? (
+        <Card className="review__empty">
+          <span role="status">Загружаем работы…</span>
+        </Card>
+      ) : list.length === 0 ? (
         <Card className="review__empty">
           {tab === 'review' ? 'Все работы проверены — новых нет.' : 'В этом разделе пока нет работ.'}
         </Card>
@@ -212,7 +269,6 @@ export default function ReviewPage() {
         <div className="review">
           <ul className="queue" aria-label="Очередь работ">
             {list.map((item) => {
-              const { course, item: hw } = describe(item)
               const active = item.id === selected.id
               return (
                 <li key={item.id}>
@@ -222,15 +278,15 @@ export default function ReviewPage() {
                     aria-current={active ? 'true' : undefined}
                     onClick={() => {
                       setSelectedId(item.id)
-                      setOpenFile(null)
+                      setPreview(null)
                     }}
                   >
                     <span className="queue__top">
-                      <span className="queue__name">{shortName(people[item.studentId].name)}</span>
-                      <span className="queue__when">{item.sentAt}</span>
+                      <span className="queue__name">{shortName(item.studentName)}</span>
+                      <span className="queue__when">{formatDateTime(item.sentAt)}</span>
                     </span>
                     <span className="queue__sub">
-                      {hw?.title ?? 'Задание удалено'} · {course?.title} · Попытка {item.attempt}
+                      {item.homeworkTitle} · {item.courseTitle} · Попытка {item.n}
                     </span>
                   </button>
                 </li>
@@ -242,39 +298,72 @@ export default function ReviewPage() {
             <Card>
               <div className="work__head">
                 <div className="work__who">
-                  <Avatar name={person.name} size={40} tone={Number(selected.studentId.slice(1))} />
+                  <Avatar name={selected.studentName} size={40} tone={selected.studentId} />
                   <div className="work__who-text">
-                    <div className="work__name">{person.name}</div>
+                    <div className="work__name">
+                      <Link className="person-link" to={`/teacher/students/${selected.studentId}?course=${selected.courseId}`}>
+                        {selected.studentName}
+                      </Link>
+                    </div>
                     <div className="work__sub">
-                      {person.email}
+                      {selected.studentEmail}
                       {member ? ` · прогресс по курсу ${member.progress}%` : ''}
                     </div>
                   </div>
                 </div>
                 <Tag tone={selected.onTime ? 'flame' : 'truffle'}>
-                  Попытка {selected.attempt} · {selected.onTime ? 'в срок' : 'после срока'}
+                  Попытка {selected.n} · {selected.onTime ? 'в срок' : 'после срока'}
                 </Tag>
               </div>
-              <h2 className="work__title">{detail.item?.title ?? 'Задание удалено'}</h2>
+              <h2 className="work__title">{selected.homeworkTitle}</h2>
               <div className="work__meta">
-                {detail.course?.title}
-                {detail.item ? ` · ${detail.item.moduleTitle}` : ''} · сдано {selected.sentAt}
-                {detail.item ? `, срок — ${formatDue(detail.item.due)}` : ''}
+                {selected.courseTitle}
+                {detail?.item ? ` · ${detail.item.moduleTitle}` : ''} · сдано {formatDateTime(selected.sentAt)}
+                {detail?.item?.due ? `, срок — ${formatDue(detail.item.due)}` : ''}
               </div>
-              <div className="work__files">
-                <Tag>
-                  {file.name} · {formatSize(file.size)}
-                </Tag>
-                <Button
-                  kind="ghost"
-                  size="sm"
-                  aria-expanded={openFile === selected.id}
-                  onClick={() => setOpenFile(openFile === selected.id ? null : selected.id)}
-                >
-                  {openFile === selected.id ? 'Скрыть работу' : 'Открыть работу'}
-                </Button>
-              </div>
-              {openFile === selected.id && <pre className="work__preview">{file.text}</pre>}
+              {(selected.files?.length ?? 0) > 0 && (
+                <div className="work__files">
+                  {selected.files.map((file) => {
+                    const isText = TEXT_PREVIEW_EXT.has(getExtension(file.name))
+                    const canInline = canOpenAttachment(file)
+                    return (
+                      <span key={file.id} className="work__file-row">
+                        <Tag>
+                          {file.name} · {formatSize(file.size)}
+                        </Tag>
+                        {isText ? (
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            aria-expanded={preview?.fileId === file.id}
+                            onClick={() => handlePreviewText(file)}
+                          >
+                            {preview?.fileId === file.id ? 'Скрыть работу' : 'Открыть работу'}
+                          </Button>
+                        ) : (
+                          canInline && (
+                            <Button kind="ghost" size="sm" onClick={() => openAttachment(file)}>
+                              Открыть
+                            </Button>
+                          )
+                        )}
+                        <Button kind="ghost" size="sm" onClick={() => downloadAttachment(file)}>
+                          Скачать
+                        </Button>
+                      </span>
+                    )
+                  })}
+                </div>
+              )}
+              {preview && (
+                preview.loading ? (
+                  <p className="work__sub" role="status">Загружаем файл…</p>
+                ) : preview.error ? (
+                  <p className="editor__error" role="alert">{preview.error}</p>
+                ) : (
+                  <pre className="work__preview">{preview.text}</pre>
+                )
+              )}
               {selected.studentNote && (
                 <blockquote className="work__note">«{selected.studentNote}»</blockquote>
               )}
@@ -284,7 +373,7 @@ export default function ReviewPage() {
                     {submissionStatusMeta[selected.status].label}
                     {selected.grade !== null ? `, ${selected.grade}/${max}` : ''}
                   </Tag>
-                  {selected.reviewedAt && <span className="work__sub">проверено {selected.reviewedAt}</span>}
+                  {selected.reviewedAt && <span className="work__sub">проверено {formatDateTime(selected.reviewedAt)}</span>}
                 </div>
               )}
             </Card>
@@ -299,15 +388,16 @@ export default function ReviewPage() {
               />
             </Card>
 
-            {selected.previous.length > 0 && (
+            {(selected.previous?.length ?? 0) > 0 && (
               <ul className="history" aria-label="Предыдущие попытки">
                 {selected.previous.map((attempt) => (
                   <li key={attempt.n}>
-                    Попытка {attempt.n} · {attempt.date} ·{' '}
+                    Попытка {attempt.n} · {formatDateTime(attempt.date)} ·{' '}
                     <span className="history__status">
-                      {submissionStatusMeta[attempt.status].label}, {attempt.grade}/{max}
-                    </span>{' '}
-                    — «{attempt.feedback}»
+                      {submissionStatusMeta[attempt.status]?.label ?? attempt.status}
+                      {attempt.grade !== null && attempt.grade !== undefined ? `, ${attempt.grade}/${max}` : ''}
+                    </span>
+                    {attempt.feedback ? ` — «${attempt.feedback}»` : ''}
                   </li>
                 ))}
               </ul>

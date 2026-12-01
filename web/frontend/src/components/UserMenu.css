@@ -6,19 +6,21 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 6px;
+  min-height: 40px;
+  padding: 4px 8px 4px 4px;
   font: inherit;
   color: inherit;
   text-align: left;
-  line-height: 1.25;
-  background: none;
+  line-height: 1.2;
+  background: transparent;
   border: none;
-  border-radius: var(--radius);
+  border-radius: 8px;
   cursor: pointer;
 }
 
-.user-menu__trigger:hover .user-menu__name {
-  text-decoration: underline;
+.user-menu__trigger:hover,
+.user-menu__trigger[aria-expanded='true'] {
+  background: var(--soft);
 }
 
 .user-menu__trigger:focus-visible {
@@ -34,17 +36,52 @@
 
 .user-menu__name {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
+  color: var(--pal);
+  white-space: nowrap;
 }
 
 .user-menu__role {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--footer-muted);
+  white-space: nowrap;
+}
+
+/* На тёмной шапке --soft светлый: при hover/open имя становится --abyss, иначе его не видно */
+.user-menu__trigger:hover .user-menu__name,
+.user-menu__trigger[aria-expanded='true'] .user-menu__name {
+  color: var(--abyss);
+}
+
+.user-menu__trigger:hover .user-menu__role,
+.user-menu__trigger[aria-expanded='true'] .user-menu__role {
+  color: var(--muted);
 }
 
 .user-menu__caret {
-  font-size: 12px;
+  display: inline-flex;
+  flex-shrink: 0;
   color: var(--footer-text);
+  transition: transform 150ms ease;
+}
+
+.user-menu__caret svg {
+  display: block;
+}
+
+.user-menu__trigger:hover .user-menu__caret,
+.user-menu__trigger[aria-expanded='true'] .user-menu__caret {
+  color: var(--muted);
+}
+
+.user-menu__trigger[aria-expanded='true'] .user-menu__caret {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-menu__caret {
+    transition: none;
+  }
 }
 
 .user-menu__list {
@@ -106,30 +143,28 @@
   color: var(--truffle);
 }
 
-/* Светлая публичная шапка: чип с обводкой, текст тёмный */
+/* Светлая публичная шапка: имя --blue, роль --muted, без рамки */
 .user-menu--light .user-menu__trigger {
-  padding: 4px 10px 4px 4px;
   color: var(--abyss);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
 }
 
-.user-menu--light .user-menu__trigger:hover,
-.user-menu--light .user-menu__trigger[aria-expanded='true'] {
-  background: var(--soft);
+.user-menu--light .user-menu__name,
+.user-menu--light .user-menu__trigger:hover .user-menu__name,
+.user-menu--light .user-menu__trigger[aria-expanded='true'] .user-menu__name {
+  color: var(--blue);
 }
 
-.user-menu--light .user-menu__trigger:hover .user-menu__name {
-  text-decoration: none;
+.user-menu--light .user-menu__role,
+.user-menu--light .user-menu__caret,
+.user-menu--light .user-menu__trigger:hover .user-menu__role,
+.user-menu--light .user-menu__trigger:hover .user-menu__caret,
+.user-menu--light .user-menu__trigger[aria-expanded='true'] .user-menu__role,
+.user-menu--light .user-menu__trigger[aria-expanded='true'] .user-menu__caret {
+  color: var(--muted);
 }
 
 .user-menu--light .user-menu__trigger:focus-visible {
   outline-color: var(--blue);
-}
-
-.user-menu--light .user-menu__role,
-.user-menu--light .user-menu__caret {
-  color: var(--muted);
 }
 
 .user-menu--light .user-menu__list {
@@ -142,7 +177,10 @@
     display: none;
   }
 
-  .user-menu--light .user-menu__trigger {
-    padding-right: 8px;
+  .user-menu__trigger {
+    gap: 8px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 2px 8px 2px 2px;
   }
 }

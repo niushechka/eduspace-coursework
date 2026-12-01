@@ -19,34 +19,31 @@ after(async () => {
 
 describe('сид и каталог', () => {
   it('сид идемпотентен', async () => {
-    const count = () => Promise.all([ctx.prisma.user.count(), ctx.prisma.course.count(), ctx.prisma.lesson.count()])
+    const models = ['user', 'category', 'course', 'courseModule', 'lesson', 'homework', 'test', 'question', 'answerOption',
+      'enrollment', 'lessonProgress', 'testAttempt', 'attemptAnswer', 'submission', 'attachment', 'certificate', 'notification']
+    const count = () => Promise.all(models.map((m) => ctx.prisma[m].count()))
     const first = await count()
     await runSeed(ctx.prisma, { ...quiet, demo: true })
     assert.deepEqual(await count(), first)
   })
 
-  it('создаёт 3 роли и 4 категории', async () => {
+  it('создаёт 3 роли и категории (4 базовые + 2 из админки)', async () => {
     assert.equal(await ctx.prisma.role.count(), 3)
     const categories = await ctx.client().get('/api/categories')
     assert.deepEqual(
       categories.body.items.map((c) => c.name),
-      ['Программирование', 'Аналитика', 'Дизайн', 'Языки'],
+      ['Программирование', 'Аналитика', 'Дизайн', 'Языки', 'Менеджмент', 'Маркетинг'],
     )
   })
 
-  it('все курсы категории «Дизайн» ведёт Кантарович В. С., остальные — другие преподаватели', async () => {
+  it('в каталоге курсы категории «Дизайн» ведёт Кантарович В. С. (черновик и заблокированный курсы скрыты)', async () => {
     const courses = (await ctx.client().get('/api/courses')).body.items
     const design = courses.filter((c) => c.category.name === 'Дизайн')
     const other = courses.filter((c) => c.category.name !== 'Дизайн')
 
-    assert.deepEqual(design.map((c) => c.title).sort(), [
-      'Дизайн-системы и Figma',
-      'Композиция и цвет',
-      'Мотион-дизайн',
-      'Основы UI-дизайна',
-      'Типографика и вёрстка',
-      'UX-исследования',
-    ].sort())
+    assert.deepEqual(design.map((c) => c.title).sort(), ['Основы UI-дизайна', 'Типографика и вёрстка', 'UX-исследования'].sort())
+    // «Дизайн-системы и Figma» — черновик, «Композиция и цвет» — заблокирована администратором
+    assert.ok(!courses.some((c) => ['Дизайн-системы и Figma', 'Композиция и цвет'].includes(c.title)))
     assert.ok(design.every((c) => c.teacher.name === 'Виктория Кантарович'))
     assert.ok(other.length > 0 && other.every((c) => c.teacher.name !== 'Виктория Кантарович'))
 
@@ -62,7 +59,7 @@ describe('сид и каталог', () => {
     assert.equal(found.body.items.length, 1)
     const cat = await ctx.client().get('/api/categories')
     const designId = cat.body.items.find((c) => c.name === 'Дизайн').id
-    assert.equal((await ctx.client().get(`/api/courses?category=${designId}`)).body.items.length, 6)
+    assert.equal((await ctx.client().get(`/api/courses?category=${designId}`)).body.items.length, 3)
 
     const ux = (await ctx.client().get('/api/courses?q=UX')).body.items[0]
     const detail = await ctx.client().get(`/api/courses/${ux.id}`)
@@ -90,17 +87,55 @@ describe('сид и каталог', () => {
     }
   })
 
-  it('Анна Гуща записана на несколько курсов дизайна и имеет сертификат', async () => {
+  it('Анна Гуща: курсы python, sql (завершён, сертификат), ux и заявка на algo; работы и попытки из моков', async () => {
     const enrollments = await ctx.prisma.enrollment.findMany({
       where: { student: { email: 'anna.guscha@mail.ru' } },
-      include: { course: { include: { category: true } }, certificate: true },
+      include: { course: true, certificate: true },
     })
-    const design = enrollments.filter((e) => e.course.category.name === 'Дизайн')
-    assert.ok(design.length >= 3)
-    assert.ok(enrollments.some((e) => e.course.category.name !== 'Дизайн'))
-    assert.ok(enrollments.some((e) => e.certificate))
-    const submissions = await ctx.prisma.submission.count({ where: { student: { email: 'anna.guscha@mail.ru' } } })
-    assert.ok(submissions >= 3)
+    const byCourse = Object.fromEntries(enrollments.map((e) => [e.course.slug, e]))
+    assert.deepEqual(
+      Object.fromEntries(Object.entries(byCourse).map(([slug, e]) => [slug, e.status])),
+      { python: 'active', sql: 'completed', ux: 'active', algo: 'pending' },
+    )
+    assert.equal(byCourse.sql.certificate.number, 'LK-2026-00417')
+
+    const annaSubs = await ctx.prisma.submission.findMany({
+      where: { student: { email: 'anna.guscha@mail.ru' }, homework: { course: { slug: 'python' } } },
+      orderBy: [{ homeworkId: 'asc' }, { attempt: 'asc' }],
+    })
+    // hw-1 принято (9), hw-2: попытка 1 на доработку (5), попытка 2 на проверке
+    assert.deepEqual(annaSubs.map((s) => [s.attempt, s.status, s.grade]), [[1, 'graded', 9], [1, 'needs_revision', 5], [2, 'submitted', null]])
+
+    // тест python «Коллекции»: 10 вопросов, попытка Анны — 5 верных, не зачтена
+    const attempt = await ctx.prisma.testAttempt.findFirst({
+      where: { student: { email: 'anna.guscha@mail.ru' }, test: { title: { contains: 'Коллекции' } } },
+      include: { answers: true },
+    })
+    assert.equal(attempt.correctCount, 5)
+    assert.equal(attempt.totalCount, 10)
+    assert.equal(attempt.passed, false)
+    assert.equal(attempt.answers.length, 10)
+  })
+
+  it('программа курса: модули, уроки, ДЗ и тесты из моков, заявки и уведомления преподавателя', async () => {
+    const ux = await ctx.prisma.course.findUnique({
+      where: { slug: 'ux' },
+      include: { modules: { orderBy: { orderIndex: 'asc' } }, tests: { include: { questions: true } }, homeworks: true, _count: { select: { lessons: true } } },
+    })
+    assert.deepEqual(ux.modules.map((m) => m.title), ['Основы UX-исследований', 'Интервью с пользователями', 'Юзабилити-тестирование'])
+    assert.equal(ux._count.lessons, 11)
+    assert.equal(ux.homeworks.length, 2)
+    assert.deepEqual(ux.tests.map((t) => t.questions.length).sort(), [3, 3, 4])
+    // у вопроса с пояснением оно сохранено
+    const withExplanation = await ctx.prisma.question.findFirst({ where: { text: 'Какой метод относится к качественным?' } })
+    assert.match(withExplanation.explanation, /Интервью отвечает/)
+
+    const pending = await ctx.prisma.enrollment.count({ where: { status: 'pending', course: { teacher: { email: 'viktoria.kantarovich@mail.ru' } } } })
+    assert.equal(pending, 3)
+    assert.equal(await ctx.prisma.notification.count({ where: { user: { email: 'viktoria.kantarovich@mail.ru' } } }), 3)
+    // курс «Композиция и цвет» заблокирован, «Дизайн-системы и Figma» — черновик
+    assert.equal((await ctx.prisma.course.findUnique({ where: { slug: 'color' } })).isBlocked, true)
+    assert.equal((await ctx.prisma.course.findUnique({ where: { slug: 'figma' } })).status, 'draft')
   })
 
   it('без демо-режима (production) создаются только роли и категории', async () => {

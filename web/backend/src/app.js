@@ -6,8 +6,10 @@ import helmet from 'helmet'
 import { createAuthenticate, requireApproved, requireRole } from './middleware/auth.js'
 import { errorHandler, ipRateLimit, notFoundHandler, originCheck } from './middleware/security.js'
 import { createAdminRouter } from './routes/admin.js'
+import { createAttachmentsRouter } from './routes/attachments.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createCatalogRouter } from './routes/catalog.js'
+import { createStudentRouter } from './routes/student.js'
 import { createTeacherRouter } from './routes/teacher.js'
 import { createAuthService } from './services/authService.js'
 import { createLoginLimiter } from './services/loginLimiter.js'
@@ -45,9 +47,10 @@ export function createApp({ prisma, config }) {
     })
   }
 
-  // Для загрузки фото профиля свой, больший лимит тела (см. routes/auth.js)
+  // Для загрузки фото профиля и файлов ДЗ свой, больший лимит тела (парсятся в самих маршрутах после authenticate)
   const jsonParser = express.json({ limit: config.bodyLimit })
-  app.use((req, res, next) => (req.path === '/api/auth/me/avatar' ? next() : jsonParser(req, res, next)))
+  const ownBodyLimit = (path) => path === '/api/auth/me/avatar' || /^\/api\/homeworks\/\d+\/(attachments|submission)$/.test(path)
+  app.use((req, res, next) => (ownBodyLimit(req.path) ? next() : jsonParser(req, res, next)))
   app.use(cookieParser())
 
   // Служебный эндпоинт для healthcheck (Docker, Nginx, мониторинг)
@@ -66,11 +69,16 @@ export function createApp({ prisma, config }) {
   const authenticate = createAuthenticate({ prisma, tokens })
 
   app.use('/api', originCheck(config))
+  // Общий лимит запросов к API с одного IP; отдельный, более строгий — на загрузку файлов
+  app.use('/api', ipRateLimit(config.apiRateLimit))
+  const uploadLimit = ipRateLimit(config.uploadRateLimit)
   app.use('/api/auth', ipRateLimit(config.authRateLimit))
   app.use('/api/auth', createAuthRouter({ config, authService, tokens, authenticate }))
-  app.use('/api/teacher', createTeacherRouter({ authenticate, requireRole, requireApproved }))
+  app.use('/api/teacher', createTeacherRouter({ prisma, authenticate, requireRole, requireApproved }))
   app.use('/api/admin', createAdminRouter({ prisma, tokens, authenticate, requireRole }))
-  app.use('/api', createCatalogRouter({ prisma }))
+  app.use('/api', createStudentRouter({ prisma, config, authenticate, requireRole, uploadLimit }))
+  app.use('/api', createAttachmentsRouter({ prisma, config, authenticate, requireRole, uploadLimit }))
+  app.use('/api', createCatalogRouter({ prisma, authenticate }))
 
   app.use(notFoundHandler)
   app.use(errorHandler(config))

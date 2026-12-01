@@ -1,247 +1,561 @@
-import { useMemo, useReducer } from 'react'
-import {
-  initialEnrollments,
-  initialRequests,
-  initialSubmissions,
-  initialTeacherCourses,
-  initialTeacherNotifications,
-} from '../data/teacherData'
-import { nowLabel } from '../utils/format'
-import { createInitialGrades, uid } from '../utils/teacher'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as teacherApi from '../api/teacher'
+import { invalidateCatalogCache } from '../api/useCatalog'
 import { TeacherDataContext } from './TeacherDataContext'
+import { useAuth } from './useAuth'
 
-// Состояние кабинета преподавателя хранится в памяти. TODO: заменить на API, когда появится бэкенд.
+const EMPTY_DATA = {
+  courses: [],
+  courseDetails: {},
+  courseStudents: {},
+  requests: [],
+  submissions: [],
+  notifications: [],
+  unreadNotifications: 0,
+}
 
-function createInitialState() {
+async function fetchTeacherOverview() {
+  const [courses, requests, submissions, notificationsRes] = await Promise.all([
+    teacherApi.getCourses(),
+    teacherApi.getRequests(),
+    teacherApi.getSubmissions(),
+    teacherApi.getNotifications({ limit: 50 }),
+  ])
   return {
-    courses: initialTeacherCourses,
-    enrollments: initialEnrollments,
-    requests: initialRequests,
-    submissions: initialSubmissions,
-    grades: createInitialGrades(initialTeacherCourses),
-    notifications: initialTeacherNotifications,
+    courses,
+    requests,
+    submissions,
+    notifications: notificationsRes.items,
+    unreadNotifications: notificationsRes.unread,
   }
 }
 
-/** Сдвигает элемент массива на шаг dir (−1 вверх, +1 вниз). */
-function move(list, index, dir) {
-  const target = index + dir
-  if (index < 0 || target < 0 || target >= list.length) return list
-  const next = [...list]
-  ;[next[index], next[target]] = [next[target], next[index]]
-  return next
-}
-
-const mapCourse = (state, courseId, fn) => ({
-  ...state,
-  courses: state.courses.map((course) => (course.id === courseId ? fn(course) : course)),
-})
-
-const mapModule = (course, moduleId, fn) => ({
-  ...course,
-  modules: course.modules.map((module) => (module.id === moduleId ? fn(module) : module)),
-})
-
-const defaultItems = {
-  lesson: { title: 'Новый урок', minutes: 15, content: '' },
-  test: {
-    title: 'Новый тест',
-    timeLimitMin: 20,
-    maxAttempts: 3,
-    passScore: 1,
-    showExplanations: true,
-    questions: [],
-  },
-  homework: { title: 'Новое домашнее задание', description: '', due: '', max: 10 },
-}
-
-function reducer(state, action) {
-  switch (action.type) {
-    case 'create-course':
-      return { ...state, courses: [...state.courses, action.course], enrollments: { ...state.enrollments, [action.course.id]: [] } }
-
-    case 'update-course':
-      return mapCourse(state, action.courseId, (course) => ({ ...course, ...action.patch }))
-
-    case 'add-module':
-      return mapCourse(state, action.courseId, (course) => ({
-        ...course,
-        modules: [...course.modules, { id: action.id, title: 'Новый модуль', items: [] }],
-      }))
-
-    case 'rename-module':
-      return mapCourse(state, action.courseId, (course) =>
-        mapModule(course, action.moduleId, (module) => ({ ...module, title: action.title })),
-      )
-
-    case 'delete-module':
-      return mapCourse(state, action.courseId, (course) => ({
-        ...course,
-        modules: course.modules.filter((module) => module.id !== action.moduleId),
-      }))
-
-    case 'move-module':
-      return mapCourse(state, action.courseId, (course) => ({
-        ...course,
-        modules: move(
-          course.modules,
-          course.modules.findIndex((module) => module.id === action.moduleId),
-          action.dir,
-        ),
-      }))
-
-    case 'add-item':
-      return mapCourse(state, action.courseId, (course) =>
-        mapModule(course, action.moduleId, (module) => ({
-          ...module,
-          items: [...module.items, { id: action.id, type: action.itemType, ...defaultItems[action.itemType] }],
-        })),
-      )
-
-    case 'update-item':
-      return mapCourse(state, action.courseId, (course) => ({
-        ...course,
-        modules: course.modules.map((module) => ({
-          ...module,
-          items: module.items.map((item) => (item.id === action.itemId ? { ...item, ...action.patch } : item)),
-        })),
-      }))
-
-    case 'delete-item':
-      return mapCourse(state, action.courseId, (course) => ({
-        ...course,
-        modules: course.modules.map((module) => ({
-          ...module,
-          items: module.items.filter((item) => item.id !== action.itemId),
-        })),
-      }))
-
-    case 'move-item':
-      return mapCourse(state, action.courseId, (course) => ({
-        ...course,
-        modules: course.modules.map((module) => {
-          const index = module.items.findIndex((item) => item.id === action.itemId)
-          return index < 0 ? module : { ...module, items: move(module.items, index, action.dir) }
-        }),
-      }))
-
-    case 'accept-request': {
-      const request = state.requests.find((item) => item.id === action.requestId)
-      if (!request) return state
-      const list = state.enrollments[request.courseId] ?? []
-      const enrolled = list.some((member) => member.studentId === request.studentId)
-      const member = {
-        studentId: request.studentId,
-        progress: 0,
-        lastActive: 'только что',
-        joined: action.when,
-        status: 'active',
-      }
-      return {
-        ...state,
-        requests: state.requests.filter((item) => item.id !== action.requestId),
-        enrollments: {
-          ...state.enrollments,
-          [request.courseId]: enrolled
-            ? list.map((m) => (m.studentId === request.studentId ? { ...m, status: 'active' } : m))
-            : [...list, member],
-        },
-      }
-    }
-
-    case 'decline-request':
-      return { ...state, requests: state.requests.filter((item) => item.id !== action.requestId) }
-
-    case 'set-member-status':
-      return {
-        ...state,
-        enrollments: {
-          ...state.enrollments,
-          [action.courseId]: (state.enrollments[action.courseId] ?? []).map((member) =>
-            member.studentId === action.studentId ? { ...member, status: action.status } : member,
-          ),
-        },
-      }
-
-    case 'review-submission': {
-      const target = state.submissions.find((item) => item.id === action.submissionId)
-      if (!target) return state
-      const submissions = state.submissions.map((item) =>
-        item.id === action.submissionId
-          ? { ...item, status: action.status, grade: action.grade, feedback: action.feedback, reviewedAt: action.when }
-          : item,
-      )
-      // принятая работа попадает в журнал, возвращённая на доработку — убирается из него
-      const courseGrades = { ...(state.grades[target.courseId] ?? {}) }
-      const row = { ...(courseGrades[target.studentId] ?? {}) }
-      if (action.status === 'accepted') row[target.hwId] = action.grade
-      else delete row[target.hwId]
-      courseGrades[target.studentId] = row
-      return { ...state, submissions, grades: { ...state.grades, [target.courseId]: courseGrades } }
-    }
-
-    case 'read-notifications':
-      return { ...state, notifications: state.notifications.map((item) => ({ ...item, read: true })) }
-
-    default:
-      return state
+async function fetchTeacherExtras(courses) {
+  const [detailsEntries, studentsEntries] = await Promise.all([
+    Promise.all(
+      courses.map(async (c) => {
+        try {
+          return [c.id, await teacherApi.getCourse(c.id)]
+        } catch {
+          return null
+        }
+      }),
+    ),
+    Promise.all(
+      courses.map(async (c) => {
+        try {
+          return [c.id, await teacherApi.getCourseStudents(c.id)]
+        } catch {
+          return null
+        }
+      }),
+    ),
+  ])
+  return {
+    courseDetails: Object.fromEntries(detailsEntries.filter(Boolean)),
+    courseStudents: Object.fromEntries(studentsEntries.filter(Boolean)),
   }
+}
+
+function sameOptions(a = [], b = []) {
+  if (a.length !== b.length) return false
+  return a.every(
+    (opt, idx) =>
+      opt.text.trim() === (b[idx]?.text ?? '').trim() && Boolean(opt.correct) === Boolean(b[idx]?.correct),
+  )
 }
 
 export default function TeacherDataProvider({ children }) {
-  const [data, dispatch] = useReducer(reducer, undefined, createInitialState)
+  const { user } = useAuth()
+  const teacherKey = user?.role === 'teacher' && user?.status !== 'pending' ? user.id : null
+
+  const [state, setState] = useState({ key: null, data: EMPTY_DATA, error: '' })
+
+  const reload = useCallback(async () => {
+    if (!teacherKey) return null
+    try {
+      const overview = await fetchTeacherOverview()
+      const extras = await fetchTeacherExtras(overview.courses)
+      const next = { ...overview, ...extras }
+      setState({ key: teacherKey, data: next, error: '' })
+      return next
+    } catch (error) {
+      setState((prev) => ({
+        key: teacherKey,
+        data: prev.key === teacherKey ? prev.data : EMPTY_DATA,
+        error: error.message || 'Не удалось загрузить данные кабинета преподавателя',
+      }))
+      return null
+    }
+  }, [teacherKey])
+
+  useEffect(() => {
+    if (!teacherKey) return undefined
+    let active = true
+    fetchTeacherOverview()
+      .then(async (overview) => {
+        if (!active) return
+        setState((prev) => ({
+          key: teacherKey,
+          data: {
+            ...(prev.key === teacherKey ? prev.data : EMPTY_DATA),
+            ...overview,
+          },
+          error: '',
+        }))
+        const extras = await fetchTeacherExtras(overview.courses)
+        if (!active) return
+        setState((prev) => {
+          if (prev.key !== teacherKey) return prev
+          return {
+            key: teacherKey,
+            data: { ...prev.data, ...extras },
+            error: '',
+          }
+        })
+      })
+      .catch((error) => {
+        if (active) {
+          setState((prev) => ({
+            key: teacherKey,
+            data: prev.key === teacherKey ? prev.data : EMPTY_DATA,
+            error: error.message || 'Не удалось загрузить данные кабинета преподавателя',
+          }))
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [teacherKey])
+
+  const ready = !teacherKey || state.key === teacherKey
+  const data = teacherKey && state.key === teacherKey ? state.data : EMPTY_DATA
+  const loading = Boolean(teacherKey) && !ready
+  const error = ready ? state.error : ''
+
+  const patchCourseDetail = useCallback(
+    (courseId, updater) => {
+      const id = Number(courseId)
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        const existing = prev.data.courseDetails[id]
+        if (!existing) return prev
+        const updated = updater(existing)
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courseDetails: { ...prev.data.courseDetails, [id]: updated },
+          },
+        }
+      })
+    },
+    [teacherKey],
+  )
+
+  const refreshCoursesList = useCallback(async () => {
+    if (!teacherKey) return
+    try {
+      const courses = await teacherApi.getCourses()
+      setState((prev) => (prev.key === teacherKey ? { ...prev, data: { ...prev.data, courses } } : prev))
+    } catch {
+      // игнорируем фоновое обновление счётчиков
+    }
+  }, [teacherKey])
+
+  const loadCourse = useCallback(
+    async (courseId, { force = false } = {}) => {
+      const id = Number(courseId)
+      if (!force && data.courseDetails[id]) return data.courseDetails[id]
+      const detail = await teacherApi.getCourse(id)
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courseDetails: { ...prev.data.courseDetails, [id]: detail },
+          },
+        }
+      })
+      return detail
+    },
+    [teacherKey, data.courseDetails],
+  )
+
+  const loadCourseStudents = useCallback(
+    async (courseId, { force = false } = {}) => {
+      const id = Number(courseId)
+      if (!force && data.courseStudents[id]) return data.courseStudents[id]
+      const res = await teacherApi.getCourseStudents(id)
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courseStudents: { ...prev.data.courseStudents, [id]: res },
+          },
+        }
+      })
+      return res
+    },
+    [teacherKey, data.courseStudents],
+  )
+
+  const createCourse = useCallback(
+    async (values) => {
+      const created = await teacherApi.createCourse(values)
+      invalidateCatalogCache()
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courses: [
+              ...prev.data.courses,
+              { ...created, counts: { lessons: 0, tests: 0, homework: 0 }, studentsCount: 0, pendingRequests: 0 },
+            ],
+            courseDetails: { ...prev.data.courseDetails, [created.id]: created },
+          },
+        }
+      })
+      return created
+    },
+    [teacherKey],
+  )
+
+  const updateCourse = useCallback(
+    async (courseId, patch) => {
+      const id = Number(courseId)
+      const updated = await teacherApi.updateCourse(id, patch)
+      invalidateCatalogCache()
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        const prevDetail = prev.data.courseDetails[id]
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courses: prev.data.courses.map((c) => (c.id === id ? { ...c, ...updated, counts: c.counts } : c)),
+            courseDetails: prevDetail
+              ? { ...prev.data.courseDetails, [id]: { ...prevDetail, ...updated, modules: prevDetail.modules } }
+              : prev.data.courseDetails,
+          },
+        }
+      })
+      return updated
+    },
+    [teacherKey],
+  )
+
+  const setCourseStatus = useCallback((courseId, status) => updateCourse(courseId, { status }), [updateCourse])
+
+  const deleteCourse = useCallback(
+    async (courseId) => {
+      const id = Number(courseId)
+      await teacherApi.deleteCourse(id)
+      invalidateCatalogCache()
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        const courseDetails = { ...prev.data.courseDetails }
+        delete courseDetails[id]
+        const courseStudents = { ...prev.data.courseStudents }
+        delete courseStudents[id]
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courses: prev.data.courses.filter((c) => c.id !== id),
+            courseDetails,
+            courseStudents,
+          },
+        }
+      })
+    },
+    [teacherKey],
+  )
+
+  const addModule = useCallback(
+    async (courseId, title = 'Новый модуль') => {
+      const id = Number(courseId)
+      const mod = await teacherApi.addModule(id, title)
+      patchCourseDetail(id, (course) => ({ ...course, modules: [...course.modules, mod] }))
+      return mod
+    },
+    [patchCourseDetail],
+  )
+
+  const renameModule = useCallback(
+    async (courseId, moduleId, title) => {
+      const mod = await teacherApi.renameModule(moduleId, title)
+      patchCourseDetail(courseId, (course) => ({
+        ...course,
+        modules: course.modules.map((m) => (m.id === moduleId ? { ...m, title: mod.title } : m)),
+      }))
+      return mod
+    },
+    [patchCourseDetail],
+  )
+
+  const deleteModule = useCallback(
+    async (courseId, moduleId) => {
+      await teacherApi.deleteModule(moduleId)
+      patchCourseDetail(courseId, (course) => ({
+        ...course,
+        modules: course.modules.filter((m) => m.id !== moduleId),
+      }))
+      void refreshCoursesList()
+    },
+    [patchCourseDetail, refreshCoursesList],
+  )
+
+  const moveModule = useCallback(
+    async (courseId, moduleId, dir) => {
+      const modules = await teacherApi.moveModule(moduleId, dir)
+      patchCourseDetail(courseId, (course) => ({ ...course, modules }))
+      return modules
+    },
+    [patchCourseDetail],
+  )
+
+  const addItem = useCallback(
+    async (courseId, moduleId, itemType, body = {}) => {
+      const item = await teacherApi.addItem(moduleId, itemType, body)
+      patchCourseDetail(courseId, (course) => ({
+        ...course,
+        modules: course.modules.map((m) => (m.id === moduleId ? { ...m, items: [...m.items, item] } : m)),
+      }))
+      void refreshCoursesList()
+      return item
+    },
+    [patchCourseDetail, refreshCoursesList],
+  )
+
+  const updateItem = useCallback(
+    async (courseId, itemType, itemId, patch) => {
+      const updated = await teacherApi.updateItem(itemType, itemId, patch)
+      patchCourseDetail(courseId, (course) => ({
+        ...course,
+        modules: course.modules.map((m) => ({
+          ...m,
+          items: m.items.map((item) => (item.type === itemType && item.id === itemId ? updated : item)),
+        })),
+      }))
+      return updated
+    },
+    [patchCourseDetail],
+  )
+
+  const deleteItem = useCallback(
+    async (courseId, itemType, itemId) => {
+      await teacherApi.deleteItem(itemType, itemId)
+      patchCourseDetail(courseId, (course) => ({
+        ...course,
+        modules: course.modules.map((m) => ({
+          ...m,
+          items: m.items.filter((item) => !(item.type === itemType && item.id === itemId)),
+        })),
+      }))
+      void refreshCoursesList()
+    },
+    [patchCourseDetail, refreshCoursesList],
+  )
+
+  const moveItem = useCallback(
+    async (courseId, itemType, itemId, dir) => {
+      const modules = await teacherApi.moveItem(itemType, itemId, dir)
+      patchCourseDetail(courseId, (course) => ({ ...course, modules }))
+      return modules
+    },
+    [patchCourseDetail],
+  )
+
+  const saveTest = useCallback(
+    async (courseId, testId, originalQuestions, values) => {
+      const origMap = new Map((originalQuestions ?? []).map((q) => [q.id, q]))
+      const nextIds = new Set(values.questions.map((q) => q.id))
+
+      // 1. Удаляем удалённые вопросы
+      for (const orig of originalQuestions ?? []) {
+        if (!nextIds.has(orig.id)) {
+          await teacherApi.deleteQuestion(orig.id)
+        }
+      }
+
+      // 2. Обновляем существующие и создаём новые вопросы
+      for (const q of values.questions) {
+        const orig = origMap.get(q.id)
+        if (!orig) {
+          await teacherApi.addQuestion(testId, {
+            text: q.text.trim(),
+            explanation: q.explain?.trim() ?? '',
+            options: q.options.map((o) => ({ text: o.text.trim(), correct: Boolean(o.correct) })),
+          })
+        } else {
+          const body = {
+            text: q.text.trim(),
+            explanation: q.explain?.trim() ?? '',
+          }
+          if (!sameOptions(orig.options, q.options)) {
+            body.options = q.options.map((o) => ({ text: o.text.trim(), correct: Boolean(o.correct) }))
+          }
+          await teacherApi.updateQuestion(q.id, body)
+        }
+      }
+
+      // 3. Обновляем параметры теста (после синхронизации вопросов, чтобы passScore <= total)
+      await teacherApi.updateItem('test', testId, {
+        title: values.title.trim(),
+        timeLimitMin: Number(values.timeLimitMin),
+        maxAttempts: Number(values.maxAttempts),
+        passScore: Number(values.passScore),
+        showExplanations: Boolean(values.showExplanations),
+      })
+
+      // 4. Перезагружаем дерево курса, чтобы получить актуальные DB ID вопросов и вариантов
+      return loadCourse(courseId, { force: true })
+    },
+    [loadCourse],
+  )
+
+  const acceptRequest = useCallback(
+    async (requestId, courseId) => {
+      await teacherApi.updateEnrollment(requestId, 'active')
+      const [requests, courses] = await Promise.all([teacherApi.getRequests(), teacherApi.getCourses()])
+      setState((prev) => (prev.key === teacherKey ? { ...prev, data: { ...prev.data, requests, courses } } : prev))
+      if (courseId) await loadCourseStudents(courseId, { force: true })
+    },
+    [teacherKey, loadCourseStudents],
+  )
+
+  const declineRequest = useCallback(
+    async (requestId) => {
+      await teacherApi.updateEnrollment(requestId, 'rejected')
+      const [requests, courses] = await Promise.all([teacherApi.getRequests(), teacherApi.getCourses()])
+      setState((prev) => (prev.key === teacherKey ? { ...prev, data: { ...prev.data, requests, courses } } : prev))
+    },
+    [teacherKey],
+  )
+
+  const expelStudent = useCallback(
+    async (courseId, enrollmentId) => {
+      await teacherApi.updateEnrollment(enrollmentId, 'expelled')
+      await loadCourseStudents(courseId, { force: true })
+      void refreshCoursesList()
+    },
+    [loadCourseStudents, refreshCoursesList],
+  )
+
+  const restoreStudent = useCallback(
+    async (courseId, enrollmentId) => {
+      await teacherApi.updateEnrollment(enrollmentId, 'active')
+      await loadCourseStudents(courseId, { force: true })
+      void refreshCoursesList()
+    },
+    [loadCourseStudents, refreshCoursesList],
+  )
+
+  const reviewSubmission = useCallback(
+    async (submissionId, payload) => {
+      const updated = await teacherApi.reviewSubmission(submissionId, payload)
+      const [submissions, notificationsRes] = await Promise.all([
+        teacherApi.getSubmissions(),
+        teacherApi.getNotifications({ limit: 50 }),
+      ])
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            submissions,
+            notifications: notificationsRes.items,
+            unreadNotifications: notificationsRes.unread,
+          },
+        }
+      })
+      return updated
+    },
+    [teacherKey],
+  )
+
+  const readNotifications = useCallback(async () => {
+    if (!teacherKey) return
+    setState((prev) => {
+      if (prev.key !== teacherKey) return prev
+      return {
+        ...prev,
+        data: {
+          ...prev.data,
+          notifications: prev.data.notifications.map((item) => ({ ...item, read: true })),
+          unreadNotifications: 0,
+        },
+      }
+    })
+    try {
+      await teacherApi.readAllNotifications()
+    } catch {
+      // игнорируем сетевую ошибку отметки прочтения
+    }
+  }, [teacherKey])
 
   const value = useMemo(
     () => ({
       data,
-      createCourse: (values) => {
-        const id = uid('course')
-        dispatch({
-          type: 'create-course',
-          course: {
-            id,
-            title: values.title.trim(),
-            category: values.category,
-            description: values.description.trim(),
-            status: 'draft',
-            cover: data.courses.length % 6,
-            modules: [],
-          },
-        })
-        return id
-      },
-      updateCourse: (courseId, patch) => dispatch({ type: 'update-course', courseId, patch }),
-      setCourseStatus: (courseId, status) =>
-        dispatch({ type: 'update-course', courseId, patch: { status } }),
-      addModule: (courseId) => {
-        const id = uid('m')
-        dispatch({ type: 'add-module', courseId, id })
-        return id
-      },
-      renameModule: (courseId, moduleId, title) =>
-        dispatch({ type: 'rename-module', courseId, moduleId, title }),
-      deleteModule: (courseId, moduleId) => dispatch({ type: 'delete-module', courseId, moduleId }),
-      moveModule: (courseId, moduleId, dir) => dispatch({ type: 'move-module', courseId, moduleId, dir }),
-      addItem: (courseId, moduleId, itemType) => {
-        const id = uid(itemType)
-        dispatch({ type: 'add-item', courseId, moduleId, itemType, id })
-        return id
-      },
-      updateItem: (courseId, itemId, patch) => dispatch({ type: 'update-item', courseId, itemId, patch }),
-      deleteItem: (courseId, itemId) => dispatch({ type: 'delete-item', courseId, itemId }),
-      moveItem: (courseId, itemId, dir) => dispatch({ type: 'move-item', courseId, itemId, dir }),
-      acceptRequest: (requestId) =>
-        dispatch({ type: 'accept-request', requestId, when: nowLabel() }),
-      declineRequest: (requestId) => dispatch({ type: 'decline-request', requestId }),
-      expelStudent: (courseId, studentId) =>
-        dispatch({ type: 'set-member-status', courseId, studentId, status: 'expelled' }),
-      restoreStudent: (courseId, studentId) =>
-        dispatch({ type: 'set-member-status', courseId, studentId, status: 'active' }),
-      reviewSubmission: (submissionId, { status, grade, feedback }) =>
-        dispatch({ type: 'review-submission', submissionId, status, grade, feedback, when: nowLabel() }),
-      readNotifications: () => dispatch({ type: 'read-notifications' }),
+      loading,
+      error,
+      reload,
+      loadCourse,
+      loadCourseStudents,
+      createCourse,
+      updateCourse,
+      setCourseStatus,
+      deleteCourse,
+      addModule,
+      renameModule,
+      deleteModule,
+      moveModule,
+      addItem,
+      updateItem,
+      deleteItem,
+      moveItem,
+      saveTest,
+      acceptRequest,
+      declineRequest,
+      expelStudent,
+      restoreStudent,
+      reviewSubmission,
+      readNotifications,
     }),
-    [data],
+    [
+      data,
+      loading,
+      error,
+      reload,
+      loadCourse,
+      loadCourseStudents,
+      createCourse,
+      updateCourse,
+      setCourseStatus,
+      deleteCourse,
+      addModule,
+      renameModule,
+      deleteModule,
+      moveModule,
+      addItem,
+      updateItem,
+      deleteItem,
+      moveItem,
+      saveTest,
+      acceptRequest,
+      declineRequest,
+      expelStudent,
+      restoreStudent,
+      reviewSubmission,
+      readNotifications,
+    ],
   )
 
   return <TeacherDataContext.Provider value={value}>{children}</TeacherDataContext.Provider>

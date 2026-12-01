@@ -1,212 +1,167 @@
 // Начальные данные EduSpace.
-//   Всегда:           роли и категории курсов (справочники).
-//   Демо-режим:       пользователи, курсы с уроками, тестами, домашними заданиями, записями и сертификатом.
+//   Всегда:           роли и базовые категории курсов (справочники).
+//   Демо-режим:       всё, что раньше жило в моках фронтенда — пользователи, категории, курсы с модулями,
+//                     уроками, ДЗ и тестами, записи студентов, прогресс, попытки и ответы, сдачи работ с файлами,
+//                     сертификаты, уведомления (см. seed-data.js — откуда что перенесено).
 //
 // Демо-данные создаются, если NODE_ENV != production ИЛИ явно задан SEED_DEMO=true
 // (в production-контейнере демо-пользователи с паролем «password» без флага НЕ создаются).
 //
-//   npm run seed                   -> prisma db seed (идемпотентно)
-//   node prisma/seed.js --if-empty -> только если в БД ещё нет пользователей (так зовёт entrypoint)
+//   npm run seed                   -> prisma db seed (идемпотентно: недостающее добавляется, существующее не трогается)
+//   node prisma/seed.js --if-empty -> только если в БД ещё нет пользователей (так зовёт entrypoint при SEED=auto)
+//   node prisma/seed.js --reset    -> (или SEED_RESET=true) демо-курсы пересоздаются заново: прогресс студентов в них стирается
 import { pathToFileURL } from 'node:url'
 import { PrismaClient } from '@prisma/client'
 import { hashPassword } from '../src/services/password.js'
+import * as D from './seed-data.js'
 
 // Пароль всех демо-учёток (только для разработки!). Можно переопределить SEED_DEMO_PASSWORD.
 const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD ?? 'password'
 
-const ROLES = [
-  { code: 'student', name: 'Студент' },
-  { code: 'teacher', name: 'Преподаватель' },
-  { code: 'admin', name: 'Администратор' },
-]
-
-const CATEGORIES = [
-  { name: 'Программирование', description: 'Языки программирования, веб-разработка, алгоритмы' },
-  { name: 'Аналитика', description: 'Работа с данными, SQL, визуализация' },
-  { name: 'Дизайн', description: 'UX, UI, типографика, композиция, анимация' },
-  { name: 'Языки', description: 'Иностранные языки для профессионального общения' },
-]
-
-// ---------------------------------------------------------------- Пользователи
-// Три основные демо-учётки (admin / teacher / student) + вымышленные преподаватели и студенты.
-const USERS = [
-  { key: 'admin', role: 'admin', last: 'Смелов', first: 'Владимир', middle: 'Владиславович', email: 'vladimir.smelov@mail.ru' },
-  { key: 'kantarovich', role: 'teacher', last: 'Кантарович', first: 'Виктория', middle: 'Сергеевна', email: 'viktoria.kantarovich@mail.ru', approved: true },
-  { key: 'anna', role: 'student', last: 'Гуща', first: 'Анна', middle: 'Юрьевна', email: 'anna.guscha@mail.ru' },
-
-  // Преподаватели других категорий (одобрены)
-  { key: 'solovyov', role: 'teacher', last: 'Соловьёв', first: 'Артём', middle: 'Игоревич', email: 'artem.solovyov@mail.ru', approved: true },
-  { key: 'lebedeva', role: 'teacher', last: 'Лебедева', first: 'Марина', middle: 'Павловна', email: 'marina.lebedeva@mail.ru', approved: true },
-  { key: 'zaitsev', role: 'teacher', last: 'Зайцев', first: 'Роман', middle: 'Эдуардович', email: 'roman.zaitsev@mail.ru', approved: true },
-  { key: 'frolova', role: 'teacher', last: 'Фролова', first: 'Елена', middle: 'Викторовна', email: 'elena.frolova@mail.ru', approved: true },
-  // Преподаватель, ожидающий одобрения (чтобы администратору было что одобрять)
-  { key: 'gromov', role: 'teacher', last: 'Громов', first: 'Сергей', middle: 'Олегович', email: 'sergey.gromov@mail.ru', approved: false },
-
-  // Другие студенты
-  { key: 'ivan', role: 'student', last: 'Крупкевич', first: 'Иван', middle: 'Андреевич', email: 'ivan.krupkevich@mail.ru' },
-  { key: 'maria', role: 'student', last: 'Власова', first: 'Арина', middle: 'Сергеевна', email: 'arina.vlasova@mail.ru' },
-  { key: 'pavel', role: 'student', last: 'Гончар', first: 'Александр', middle: 'Сергеевич', email: 'alexandr.gonchar@mail.ru' },
-]
-
-// ---------------------------------------------------------------- Курсы
-// Все курсы категории «Дизайн» ведёт Кантарович В. С.; остальные — вымышленные преподаватели.
-// Уровень и длительность в схеме БД не предусмотрены — они указаны в описании.
-const COURSES = [
-  // --- Дизайн (Кантарович Виктория Сергеевна)
-  {
-    key: 'ux', title: 'UX-исследования', cat: 'Дизайн', teacher: 'kantarovich', level: 'Средний', hours: 24,
-    about: 'Как планировать и проводить интервью, юзабилити-тесты и превращать наблюдения в решения.',
-    lessons: ['Зачем нужны UX-исследования', 'Планирование исследования', 'Интервью с пользователями', 'Юзабилити-тестирование', 'Анализ и выводы'],
-  },
-  {
-    key: 'typo', title: 'Типографика и вёрстка', cat: 'Дизайн', teacher: 'kantarovich', level: 'Начальный', hours: 18,
-    about: 'Основы типографики, модульные сетки и вёрстка читаемых текстов.',
-    lessons: ['Анатомия шрифта', 'Гарнитуры и их сочетания', 'Сетки и модульные системы', 'Вёрстка текста'],
-  },
-  {
-    key: 'ui', title: 'Основы UI-дизайна', cat: 'Дизайн', teacher: 'kantarovich', level: 'Начальный', hours: 30,
-    about: 'Принципы проектирования интерфейсов: иерархия, компоненты, состояния и доступность.',
-    lessons: ['Что такое UI и чем он отличается от UX', 'Визуальная иерархия', 'Компоненты и состояния', 'Доступность интерфейсов', 'Прототипирование'],
-  },
-  {
-    key: 'figma', title: 'Дизайн-системы и Figma', cat: 'Дизайн', teacher: 'kantarovich', level: 'Продвинутый', hours: 36,
-    about: 'Создание дизайн-системы в Figma: стили, компоненты, варианты и документация.',
-    lessons: ['Интерфейс Figma и автолейаут', 'Стили и переменные', 'Компоненты и варианты', 'Библиотеки и документация'],
-  },
-  {
-    key: 'composition', title: 'Композиция и цвет', cat: 'Дизайн', teacher: 'kantarovich', level: 'Начальный', hours: 20,
-    about: 'Законы композиции, цветовые круги, контраст и гармония в графическом дизайне.',
-    lessons: ['Основы композиции', 'Цветовой круг и схемы', 'Контраст и акценты', 'Цвет в интерфейсах'],
-  },
-  {
-    key: 'motion', title: 'Мотион-дизайн', cat: 'Дизайн', teacher: 'kantarovich', level: 'Средний', hours: 28,
-    about: 'Анимация в интерфейсах и графике: тайминг, easing и принципы мотион-дизайна.',
-    lessons: ['Принципы анимации', 'Тайминг и easing', 'Микроанимации в интерфейсах', 'Экспорт и передача разработчикам'],
-  },
-
-  // --- Остальные категории (вымышленные преподаватели)
-  {
-    key: 'python', title: 'Основы Python', cat: 'Программирование', teacher: 'solovyov', level: 'Начальный', hours: 36,
-    about: 'Первый язык программирования: от переменных до работы с файлами и функциями.',
-    lessons: ['Знакомство с Python и установка', 'Переменные и типы данных', 'Условия и циклы', 'Функции', 'Списки и словари'],
-  },
-  {
-    key: 'react', title: 'Веб-разработка на React', cat: 'Программирование', teacher: 'lebedeva', level: 'Средний', hours: 48,
-    about: 'Компонентный подход, состояние, хуки и маршрутизация в современных React-приложениях.',
-    lessons: ['Компоненты и JSX', 'Props и состояние', 'Хуки useState и useEffect', 'Маршрутизация', 'Работа с API'],
-  },
-  {
-    key: 'sql', title: 'Базы данных и SQL', cat: 'Аналитика', teacher: 'zaitsev', level: 'Начальный', hours: 30,
-    about: 'Реляционная модель, запросы SELECT, соединения таблиц и агрегация данных.',
-    lessons: ['Реляционные базы данных', 'Запросы SELECT', 'Фильтрация и сортировка', 'JOIN: соединение таблиц', 'Группировка и агрегаты'],
-  },
-  {
-    key: 'dataviz', title: 'Визуализация данных', cat: 'Аналитика', teacher: 'zaitsev', level: 'Средний', hours: 20,
-    about: 'Выбор типа диаграммы, дашборды и честное представление данных.',
-    lessons: ['Типы диаграмм', 'Цвет и композиция графиков', 'Дашборды'],
-  },
-  {
-    key: 'english', title: 'Английский для IT', cat: 'Языки', teacher: 'frolova', level: 'Средний', hours: 60,
-    about: 'Профессиональная лексика, переписка и собеседования на английском для IT-специалистов.',
-    lessons: ['IT vocabulary', 'Email и деловая переписка', 'Daily stand-up', 'Technical interview'],
-  },
-  {
-    key: 'algo', title: 'Алгоритмы и структуры данных', cat: 'Программирование', teacher: 'solovyov', level: 'Продвинутый', hours: 52,
-    about: 'Сложность алгоритмов, сортировки, деревья и графы.',
-    lessons: ['Оценка сложности (O-нотация)', 'Сортировки', 'Деревья', 'Графы и обход'],
-  },
-]
-
-// ---------------------------------------------------------------- Тесты
-// Вопрос: [текст, тип, [[вариант, верно?], ...]]
-const TESTS = {
-  ux: {
-    title: 'Тест: Методы UX-исследований', description: 'Проверка знаний по планированию и методам исследований.',
-    timeLimitMin: 20, maxAttempts: 3, passingScore: 60,
-    questions: [
-      ['Какой метод относится к качественным исследованиям?', 'single', [['Глубинное интервью', true], ['A/B-тест', false], ['Веб-аналитика', false]]],
-      ['Сколько пользователей в среднем выявляют большинство проблем юзабилити в одном раунде теста?', 'single', [['5', true], ['50', false], ['500', false]]],
-      ['Какие из пунктов относятся к хорошим вопросам интервью?', 'multiple', [['Открытые вопросы', true], ['Вопросы о прошлом опыте', true], ['Наводящие вопросы', false], ['Вопросы с ответом «да/нет»', false]]],
-      ['Что фиксирует карта эмпатии?', 'single', [['Что пользователь говорит, думает, делает и чувствует', true], ['Структуру базы данных', false]]],
-    ],
-  },
-  typo: {
-    title: 'Тест: Основы типографики', description: 'Термины и правила набора текста.',
-    timeLimitMin: 15, maxAttempts: 2, passingScore: 60,
-    questions: [
-      ['Как называется расстояние между строками?', 'single', [['Интерлиньяж', true], ['Трекинг', false], ['Кернинг', false]]],
-      ['Какие гарнитуры относятся к рубленым (sans-serif)?', 'multiple', [['Helvetica', true], ['Arial', true], ['Times New Roman', false]]],
-      ['Оптимальная длина строки для чтения — примерно:', 'single', [['45–75 знаков', true], ['120–150 знаков', false], ['20 знаков', false]]],
-    ],
-  },
-  ui: {
-    title: 'Тест: Принципы UI-дизайна', description: 'Иерархия, компоненты и доступность.',
-    timeLimitMin: 15, maxAttempts: 3, passingScore: 70,
-    questions: [
-      ['Минимальный рекомендуемый контраст обычного текста по WCAG AA:', 'single', [['4.5 : 1', true], ['2 : 1', false], ['10 : 1', false]]],
-      ['Что такое состояния компонента?', 'single', [['Hover, focus, disabled, error и т. д.', true], ['Страны, где используется продукт', false]]],
-      ['Что помогает выстроить визуальную иерархию?', 'multiple', [['Размер', true], ['Контраст', true], ['Случайное расположение', false]]],
-    ],
-  },
-  composition: {
-    title: 'Тест: Композиция и цвет', description: 'Цветовые схемы и законы композиции.',
-    timeLimitMin: 15, maxAttempts: 2, passingScore: 60,
-    questions: [
-      ['Какие цвета являются комплементарными?', 'single', [['Лежащие напротив друг друга на круге', true], ['Соседние на круге', false]]],
-      ['Какие из схем относятся к цветовым гармониям?', 'multiple', [['Триада', true], ['Аналогичная', true], ['Случайная', false]]],
-      ['Правило третей — это:', 'single', [['Деление кадра сеткой 3×3 для размещения акцентов', true], ['Правило использования трёх шрифтов', false]]],
-    ],
-  },
-  python: {
-    title: 'Тест: Переменные и типы данных', description: 'Проверка знаний по первым урокам курса.',
-    timeLimitMin: 20, maxAttempts: 3, passingScore: 60,
-    questions: [
-      ['Какой тип у значения 3.14?', 'single', [['int', false], ['float', true], ['str', false]]],
-      ['Какая функция выводит текст на экран?', 'single', [['print()', true], ['echo()', false], ['write()', false]]],
-      ['Какие из перечисленных — изменяемые типы?', 'multiple', [['list', true], ['dict', true], ['tuple', false], ['str', false]]],
-    ],
-  },
-  sql: {
-    title: 'Тест: Основы SQL', description: 'Запросы SELECT и фильтрация.',
-    timeLimitMin: 15, maxAttempts: 3, passingScore: 60,
-    questions: [
-      ['Какое ключевое слово фильтрует строки?', 'single', [['WHERE', true], ['ORDER BY', false], ['GROUP BY', false]]],
-      ['Какие команды относятся к DML?', 'multiple', [['INSERT', true], ['UPDATE', true], ['CREATE', false]]],
-      ['Какой JOIN вернёт только совпадающие строки?', 'single', [['INNER JOIN', true], ['LEFT JOIN', false]]],
-    ],
-  },
-}
-
-// Домашние задания: [название, описание, максимальный балл]
-const HOMEWORKS = {
-  ux: [
-    ['План UX-исследования', 'Составьте план исследования для мобильного приложения доставки еды: цели, методы, выборка.', 100],
-    ['Гайд для интервью', 'Подготовьте гайд для глубинного интервью (10–12 вопросов) и проведите одно пробное интервью.', 100],
-  ],
-  typo: [['Типографский плакат', 'Сверстайте плакат с тремя уровнями иерархии, используя не более двух гарнитур.', 100]],
-  ui: [['Экран входа', 'Спроектируйте экран входа с учётом состояний полей (default, focus, error) и доступности.', 100]],
-  figma: [['Мини дизайн-система', 'Соберите в Figma набор из кнопки, поля ввода и карточки с вариантами и стилями.', 100]],
-  composition: [['Цветовая палитра', 'Подберите палитру из 5 цветов для бренда и проверьте контраст пар текст/фон.', 50]],
-  python: [['Калькулятор на Python', 'Напишите консольный калькулятор для четырёх арифметических операций.', 100]],
-}
-
-const daysAgo = (n) => new Date(Date.now() - n * 24 * 60 * 60 * 1000)
-const daysAhead = (n) => new Date(Date.now() + n * 24 * 60 * 60 * 1000)
+const DAY = 86_400_000
+const daysAgo = (n) => new Date(Date.now() - n * DAY)
+const hoursAgo = (n) => new Date(Date.now() - n * 3_600_000)
+/** «2026-11-28T18:40» → дата по московскому времени. */
+const at = (local) => new Date(local.length === 16 ? `${local}:00+03:00` : local)
 
 /** Демо-данные разрешены вне production, а в production — только при SEED_DEMO=true. */
 export function isDemoAllowed(env = process.env) {
   return env.NODE_ENV !== 'production' || env.SEED_DEMO === 'true'
 }
 
-export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed() } = {}) {
+// ---------------------------------------------------------------- Попытки тестов
+// Попытки строятся детерминированно по студенту и тесту (как data/teacherAttempts.js):
+// итог ЛУЧШЕЙ попытки равен оценке студента в журнале, поэтому журнал и разбор по вопросам не расходятся.
+
+function hashString(text) {
+  let hash = 2166136261
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return hash >>> 0
+}
+const pad2 = (value) => String(value).padStart(2, '0')
+
+function attemptWhen(seed, shiftDays) {
+  const day = 5 + (hashString(`${seed}:day`) % 18) + shiftDays
+  const date = new Date(Date.UTC(2026, 10, Math.min(day, 30)))
+  const hour = 9 + (hashString(`${seed}:hour`) % 13)
+  const minute = hashString(`${seed}:min`) % 60
+  return at(`${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}T${pad2(hour)}:${pad2(minute)}`)
+}
+
+const sameSet = (a, b) => a.length === b.length && a.every((id) => b.includes(id))
+
+function wrongSelection(question, seed) {
+  const rights = question.options.filter((o) => o.correct).map((o) => o.id)
+  const wrongs = question.options.filter((o) => !o.correct).map((o) => o.id)
+  const roll = hashString(seed)
+  if (question.kind === 'multiple' && rights.length > 1) {
+    if (roll % 2 === 0 || wrongs.length === 0) return rights.slice(0, -1)
+    return [...rights, wrongs[roll % wrongs.length]]
+  }
+  return wrongs.length ? [wrongs[roll % wrongs.length]] : []
+}
+
+function attemptsCount(test, studentKey, score) {
+  const total = test.questions.length
+  const limit = Math.max(1, Number(test.maxAttempts) || 1)
+  if (score >= total) return 1
+  if (score < test.passScore) return Math.min(2, limit)
+  return hashString(`${studentKey}:${test.id}:retry`) % 4 === 0 ? Math.min(2, limit) : 1
+}
+
+/** Попытки студента по тесту: [{ n, startedAt, durationSec, correct, total, passed, answers: [{ questionId, selected, correct, timeSec }] }]. */
+function buildTestAttempts(test, studentKey, score) {
+  const total = test.questions.length
+  if (score === null || score === undefined || total === 0) return []
+  const best = Math.max(0, Math.min(total, Math.round(score)))
+  const count = attemptsCount(test, studentKey, best)
+  const order = test.questions
+    .map((question) => ({ question, rank: hashString(`${studentKey}:${test.id}:${question.id}:rank`) }))
+    .sort((left, right) => left.rank - right.rank)
+    .map((entry) => entry.question.id)
+
+  const baseSeed = `${studentKey}:${test.id}`
+  const attempts = []
+  for (let index = 0; index < count; index += 1) {
+    const n = index + 1
+    const correct = Math.max(0, best - (count - n))
+    const wrongIds = new Set(order.slice(0, total - correct))
+    const seed = `${baseSeed}:${n}`
+    const answers = test.questions.map((question) => {
+      const rights = question.options.filter((o) => o.correct).map((o) => o.id)
+      const isWrong = wrongIds.has(question.id)
+      const selected = isWrong ? wrongSelection(question, `${seed}:${question.id}`) : rights
+      return {
+        questionId: question.id,
+        selected,
+        correct: sameSet(selected, rights),
+        timeSec: 20 + (hashString(`${seed}:${question.id}:t`) % 90) + (isWrong ? 15 : 0),
+      }
+    })
+    const limitSec = (Number(test.timeLimitMin) || 20) * 60
+    const spent = answers.reduce((sum, answer) => sum + answer.timeSec, 0)
+    const scale = spent > limitSec * 0.95 ? (limitSec * 0.95) / spent : 1
+    const scaled = answers.map((answer) => ({ ...answer, timeSec: Math.max(3, Math.round(answer.timeSec * scale)) }))
+    attempts.push({
+      n,
+      startedAt: attemptWhen(baseSeed, index * (1 + (hashString(`${baseSeed}:gap`) % 3))),
+      durationSec: scaled.reduce((sum, answer) => sum + answer.timeSec, 0) + (hashString(`${seed}:over`) % 15),
+      correct,
+      total,
+      passed: correct >= test.passScore,
+      answers: scaled,
+    })
+  }
+  return attempts
+}
+
+// ---------------------------------------------------------------- Файлы-образцы
+
+/** Минимальный корректный PDF (одна страница): содержимое демо-файла не важно, важно, чтобы он открывался. */
+function minimalPdf(title) {
+  const text = `EduSpace demo attachment: ${title.replace(/[^\x20-\x7e]/g, '?').replace(/[()\\]/g, '')}`
+  const stream = `BT /F1 14 Tf 40 760 Td (${text}) Tj ET`
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]
+  let body = '%PDF-1.4\n'
+  const offsets = []
+  objects.forEach((obj, i) => {
+    offsets.push(body.length)
+    body += `${i + 1} 0 obj\n${obj}\nendobj\n`
+  })
+  const xref = body.length
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`
+  body += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`
+  return Buffer.from(body, 'latin1')
+}
+
+const EMPTY_ZIP = Buffer.concat([Buffer.from([0x50, 0x4b, 0x05, 0x06]), Buffer.alloc(18)])
+const MIME = { pdf: 'application/pdf', zip: 'application/zip', fig: 'application/zip', py: 'text/plain', sql: 'text/plain', txt: 'text/plain' }
+
+function sampleFile(name, text) {
+  const ext = name.split('.').pop().toLowerCase()
+  const data = ext === 'pdf' ? minimalPdf(name) : ['zip', 'fig', 'sketch'].includes(ext) ? EMPTY_ZIP : Buffer.from(text ?? 'Демонстрационный файл EduSpace', 'utf8')
+  return { name, size: data.length, mimeType: MIME[ext] ?? 'application/octet-stream', data }
+}
+
+// ---------------------------------------------------------------- Основной сид
+
+export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(), reset = process.env.SEED_RESET === 'true' } = {}) {
   // --- Справочники (идемпотентно)
   const roles = {}
-  for (const r of ROLES) {
+  for (const r of D.ROLES) {
     roles[r.code] = await prisma.role.upsert({ where: { code: r.code }, update: { name: r.name }, create: r })
   }
-  const categories = {}
-  for (const c of CATEGORIES) {
-    categories[c.name] = await prisma.category.upsert({ where: { name: c.name }, update: {}, create: c })
+  for (const c of D.BASE_CATEGORIES) {
+    await prisma.category.upsert({ where: { name: c.name }, update: {}, create: c })
   }
   log('Роли и категории курсов созданы.')
 
@@ -215,11 +170,17 @@ export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(
     return
   }
 
-  // --- Пользователи (идемпотентно, существующие не трогаем)
+  // --- Категории демо-режима
+  const categories = {}
+  for (const c of D.DEMO_CATEGORIES) {
+    categories[c.name] = await prisma.category.upsert({ where: { name: c.name }, update: { description: c.description || null }, create: { name: c.name, description: c.description || null } })
+  }
+
+  // --- Пользователи (существующие не трогаем)
   const passwordHash = await hashPassword(DEMO_PASSWORD)
   const users = {}
-  for (const u of USERS) {
-    users[u.key] =
+  for (const [key, u] of Object.entries(D.USERS)) {
+    users[key] =
       (await prisma.user.findUnique({ where: { email: u.email } })) ??
       (await prisma.user.create({
         data: {
@@ -230,178 +191,43 @@ export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(
           firstName: u.first,
           middleName: u.middle,
           teacherApproved: u.approved ?? false,
+          isBlocked: u.blocked ?? false,
+          createdAt: at(`${u.registered}T10:00:00+03:00`),
         },
       }))
   }
 
-  // --- Курсы и всё, что к ним относится (только пока курсов нет)
-  if ((await prisma.course.count()) === 0) {
-    const courses = {}
-    for (const c of COURSES) {
-      courses[c.key] = await prisma.course.create({
-        data: {
-          categoryId: categories[c.cat].id,
-          teacherId: users[c.teacher].id,
-          title: c.title,
-          description: `${c.about}\n\nУровень: ${c.level}. Длительность: ${c.hours} ч.`,
-          lessons: {
-            create: c.lessons.map((title, i) => ({
-              title,
-              orderIndex: i + 1,
-              content: `Материал урока «${title}» курса «${c.title}».\n\nВ уроке разбираются ключевые понятия темы и приводятся примеры для самостоятельной практики.`,
-            })),
-          },
-        },
-        include: { lessons: { orderBy: { orderIndex: 'asc' } } },
-      })
-    }
+  await removeLegacyDemo(prisma, log)
 
-    // Тесты с вопросами и вариантами ответов
-    const tests = {}
-    for (const [key, t] of Object.entries(TESTS)) {
-      tests[key] = await prisma.test.create({
-        data: {
-          courseId: courses[key].id,
-          title: t.title,
-          description: t.description,
-          timeLimitMin: t.timeLimitMin,
-          maxAttempts: t.maxAttempts,
-          passingScore: t.passingScore,
-          orderIndex: 1,
-          questions: {
-            create: t.questions.map(([text, questionType, options], qi) => ({
-              text,
-              questionType,
-              points: 1,
-              orderIndex: qi + 1,
-              options: { create: options.map(([optText, isCorrect], oi) => ({ text: optText, isCorrect, orderIndex: oi + 1 })) },
-            })),
-          },
-        },
-        include: { questions: { orderBy: { orderIndex: 'asc' }, include: { options: { orderBy: { orderIndex: 'asc' } } } } },
-      })
-    }
-
-    // Домашние задания
-    const homeworks = {}
-    for (const [key, list] of Object.entries(HOMEWORKS)) {
-      homeworks[key] = []
-      for (const [i, [title, description, maxScore]] of list.entries()) {
-        homeworks[key].push(
-          await prisma.homework.create({
-            data: { courseId: courses[key].id, title, description, maxScore, orderIndex: i + 1, deadline: daysAhead(7 * (i + 1)) },
-          }),
-        )
-      }
-    }
-
-    // Записи на курсы
-    const enroll = (course, student, status) =>
-      prisma.enrollment.create({ data: { courseId: courses[course].id, studentId: users[student].id, status } })
-
-    const anna = {}
-    for (const [course, status] of [
-      ['ux', 'active'],
-      ['typo', 'active'],
-      ['ui', 'active'],
-      ['figma', 'pending'],
-      ['composition', 'completed'], // курс завершён — выдан сертификат
-      ['python', 'active'],
-      ['sql', 'completed'], // второй сертификат
-      ['english', 'pending'],
-    ]) {
-      anna[course] = await enroll(course, 'anna', status)
-    }
-    for (const [course, student, status] of [
-      ['ux', 'ivan', 'active'],
-      ['ux', 'maria', 'active'],
-      ['ux', 'pavel', 'pending'],
-      ['typo', 'maria', 'active'],
-      ['ui', 'ivan', 'active'],
-      ['ui', 'pavel', 'active'],
-      ['motion', 'maria', 'active'],
-      ['python', 'ivan', 'active'],
-      ['react', 'maria', 'active'],
-    ]) {
-      await enroll(course, student, status)
-    }
-
-    // Сертификаты за завершённые курсы
-    await prisma.certificate.create({ data: { enrollmentId: anna.composition.id, number: 'ES-2026-000001', issuedAt: daysAgo(3) } })
-    await prisma.certificate.create({ data: { enrollmentId: anna.sql.id, number: 'ES-2026-000002', issuedAt: daysAgo(12) } })
-
-    // Прогресс по урокам
-    const progress = (course, student, count, days) =>
-      Promise.all(
-        courses[course].lessons.slice(0, count).map((lesson) =>
-          prisma.lessonProgress.create({ data: { lessonId: lesson.id, studentId: users[student].id, completedAt: daysAgo(days) } }),
-        ),
-      )
-    await progress('ux', 'anna', 3, 5)
-    await progress('typo', 'anna', 2, 4)
-    await progress('ui', 'anna', 1, 2)
-    await progress('composition', 'anna', courses.composition.lessons.length, 6)
-    await progress('sql', 'anna', courses.sql.lessons.length, 14)
-    await progress('python', 'anna', 2, 8)
-    await progress('ux', 'ivan', 2, 3)
-    await progress('ux', 'maria', 1, 2)
-
-    // Попытка теста по UX: верно 3 вопроса из 4 (75 %)
-    const uxTest = tests.ux
-    const attempt = await prisma.testAttempt.create({
-      data: {
-        testId: uxTest.id, studentId: users.anna.id, attemptNumber: 1,
-        startedAt: daysAgo(4), finishedAt: new Date(daysAgo(4).getTime() + 12 * 60_000), score: 75, status: 'finished',
-      },
+  // --- Курсы и всё, что к ним относится
+  const created = {}
+  for (const c of D.COURSES) {
+    const existing = await prisma.course.findFirst({
+      where: { OR: [{ slug: c.slug }, { title: c.title, teacherId: users[c.teacher].id }] },
+      include: { _count: { select: { modules: true } } },
     })
-    const picks = [
-      [0, 0], // Глубинное интервью — верно
-      [1, 0], // 5 — верно
-      [2, 0], [2, 1], // открытые вопросы, вопросы о прошлом опыте — верно
-      [3, 1], // ошибка: выбран неверный вариант
-    ]
-    await prisma.attemptAnswer.createMany({
-      data: picks.map(([qi, oi]) => ({
-        attemptId: attempt.id,
-        questionId: uxTest.questions[qi].id,
-        optionId: uxTest.questions[qi].options[oi].id,
+    if (existing && !reset && existing.slug === c.slug && existing._count.modules > 0) continue
+    // курс старого формата (без модулей/ссылки) или принудительный сброс — пересоздаём
+    if (existing) await prisma.course.delete({ where: { id: existing.id } })
+    created[c.slug] = await createCourse(prisma, c, { users, categories })
+  }
+  const slugs = Object.keys(created)
+  if (slugs.length === 0) {
+    log('Все демо-курсы уже существуют — демо-контент не пересоздаётся.')
+  } else {
+    await seedStudentState(prisma, created, users)
+    log(`Созданы курсы: ${slugs.join(', ')} (модули, уроки, ДЗ, тесты, записи, прогресс, попытки, работы, сертификаты).`)
+  }
+
+  if ((await prisma.notification.count()) === 0) {
+    await prisma.notification.createMany({
+      data: D.NOTIFICATIONS.map(([key, kind, title, hours, link, read]) => ({
+        userId: users[key].id, kind, title, link,
+        createdAt: hoursAgo(hours),
+        readAt: read ? hoursAgo(hours - 1) : null,
       })),
     })
-    // Результат по тесту «Композиция и цвет» (курс завершён)
-    await prisma.testAttempt.create({
-      data: {
-        testId: tests.composition.id, studentId: users.anna.id, attemptNumber: 1,
-        startedAt: daysAgo(7), finishedAt: new Date(daysAgo(7).getTime() + 9 * 60_000), score: 100, status: 'finished',
-      },
-    })
-
-    // Отправленные домашние работы
-    const submit = (hw, student, data) =>
-      prisma.submission.create({ data: { homeworkId: homeworks[hw[0]][hw[1]].id, studentId: users[student].id, ...data } })
-    await submit(['ux', 0], 'anna', {
-      content: 'План исследования: цели, 6 респондентов, метод — глубинное интервью, критерии успеха.',
-      status: 'graded', grade: 90, teacherComment: 'Хороший план. Добавьте критерии отбора респондентов.',
-      submittedAt: daysAgo(6), gradedAt: daysAgo(5),
-    })
-    await submit(['ux', 1], 'anna', {
-      content: 'Гайд из 11 вопросов и расшифровка пробного интервью.', status: 'submitted', submittedAt: daysAgo(1),
-    })
-    await submit(['typo', 0], 'anna', {
-      content: 'Плакат в формате A3, две гарнитуры, три уровня иерархии.', status: 'submitted', submittedAt: daysAgo(2),
-    })
-    await submit(['composition', 0], 'anna', {
-      content: 'Палитра из 5 цветов, проверка контраста пройдена для всех пар.',
-      status: 'graded', grade: 50, teacherComment: 'Отлично!', submittedAt: daysAgo(9), gradedAt: daysAgo(8),
-    })
-    await submit(['ux', 0], 'ivan', {
-      content: 'Первая версия плана исследования.', status: 'needs_revision', grade: 40,
-      teacherComment: 'Не описана выборка, доработайте.', submittedAt: daysAgo(3), gradedAt: daysAgo(2),
-    })
-    await submit(['ui', 0], 'ivan', { content: 'Макет экрана входа во Figma.', status: 'submitted', submittedAt: daysAgo(1) })
-    await submit(['typo', 0], 'maria', { content: 'Плакат с афишей концерта.', status: 'submitted', submittedAt: daysAgo(1) })
-    log('Курсы, уроки, тесты, домашние задания, записи и сертификаты созданы.')
-  } else {
-    log('Курсы уже существуют — демо-контент не пересоздаётся.')
+    log('Уведомления созданы.')
   }
 
   log('')
@@ -412,6 +238,300 @@ export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(
   log('  на проверке    sergey.gromov@mail.ru             преподаватель, status: pending')
 }
 
+/** Удаляет демо-данные прошлой версии сида (курсы вымышленных преподавателей и «Мотион-дизайн»). */
+async function removeLegacyDemo(prisma, log) {
+  const legacyUsers = await prisma.user.findMany({ where: { email: { in: D.LEGACY_DEMO_TEACHER_EMAILS } }, select: { id: true } })
+  if (legacyUsers.length > 0) {
+    await prisma.course.deleteMany({ where: { teacherId: { in: legacyUsers.map((u) => u.id) } } })
+    await prisma.user.deleteMany({ where: { id: { in: legacyUsers.map((u) => u.id) } } })
+    log('Удалены демо-данные прошлой версии сида.')
+  }
+  for (const { title, teacher } of D.LEGACY_DEMO_COURSES) {
+    await prisma.course.deleteMany({ where: { title, slug: null, teacher: { email: teacher } } })
+  }
+}
+
+// ---------------------------------------------------------------- Создание курса
+
+async function createCourse(prisma, c, { users, categories }) {
+  const course = await prisma.course.create({
+    data: {
+      slug: c.slug,
+      title: c.title,
+      description: c.description,
+      categoryId: categories[c.cat].id,
+      teacherId: users[c.teacher].id,
+      level: c.level,
+      durationHours: c.hours,
+      cover: c.cover,
+      status: c.status ?? 'published',
+      isBlocked: Boolean(c.blocked),
+      blockReason: c.blockReason ?? null,
+      complaintsCount: c.complaints ?? 0,
+      complaintNote: c.complaintNote ?? null,
+    },
+  })
+
+  // reg: соответствие идентификаторов из моков и строк БД
+  const reg = { slug: c.slug, course, items: {}, order: [], questions: {}, specs: {} }
+  for (const [mi, m] of c.modules.entries()) {
+    const module = await prisma.courseModule.create({ data: { courseId: course.id, title: m.title, orderIndex: mi + 1 } })
+    let order = 0
+    for (const item of m.items) {
+      order += 1
+      const base = { courseId: course.id, moduleId: module.id, orderIndex: order }
+      if (item.type === 'lesson') {
+        const row = await prisma.lesson.create({
+          data: { ...base, title: item.title, content: D.lessonContent(c.slug, item), durationMin: item.minutes ?? 15 },
+        })
+        reg.items[item.id] = { type: 'lesson', id: row.id }
+      } else if (item.type === 'homework') {
+        const def = D.HOMEWORK_DEFS[`${c.slug}/${item.id}`]
+        const row = await prisma.homework.create({
+          data: {
+            ...base,
+            title: item.title,
+            description: item.description ?? def?.description ?? 'Описание задания появится позже.',
+            deadline: def ? new Date(def.due) : item.due ? at(`${item.due}T23:59:00+03:00`) : null,
+            maxScore: item.max ?? def?.max ?? 10,
+            requirements: def?.requirements ?? [],
+            accept: def ? def.accept.map((e) => e.replace(/^\./, '')) : [],
+          },
+        })
+        reg.items[item.id] = { type: 'homework', id: row.id, maxScore: row.maxScore }
+      } else {
+        const override = c.slug === 'python' && item.id === 'test-2' ? D.PYTHON_TEST_2 : null
+        const spec = {
+          id: item.id,
+          title: override?.title ?? item.title,
+          passScore: override?.passScore ?? item.passScore ?? 0,
+          questions: override?.questions ?? item.questions ?? [],
+          timeLimitMin: item.timeLimitMin ?? 20,
+          maxAttempts: item.maxAttempts ?? 3,
+        }
+        const total = spec.questions.length
+        const row = await prisma.test.create({
+          data: {
+            ...base,
+            title: spec.title,
+            description: item.description,
+            timeLimitMin: spec.timeLimitMin,
+            maxAttempts: spec.maxAttempts,
+            // проходной балл в БД — проценты; в моках — число верных ответов
+            passingScore: total > 0 && spec.passScore > 0 ? Math.round((spec.passScore / total) * 100) : 60,
+            showExplanations: true,
+            questions: {
+              create: spec.questions.map((q, qi) => ({
+                text: q.text,
+                questionType: q.kind,
+                points: 1,
+                orderIndex: qi + 1,
+                explanation: q.explain || null,
+                options: { create: q.options.map((o, oi) => ({ text: o.text, isCorrect: o.correct, orderIndex: oi + 1 })) },
+              })),
+            },
+          },
+          include: { questions: { orderBy: { orderIndex: 'asc' }, include: { options: { orderBy: { orderIndex: 'asc' } } } } },
+        })
+        spec.passScore = spec.passScore || Math.max(1, Math.round(total * 0.6))
+        reg.specs[item.id] = spec
+        reg.items[item.id] = { type: 'test', id: row.id, questionsCount: total }
+        row.questions.forEach((q, qi) => {
+          reg.questions[spec.questions[qi].id] = { id: q.id, options: Object.fromEntries(q.options.map((o, oi) => [spec.questions[qi].options[oi].id, o.id])) }
+        })
+      }
+      reg.order.push({ ...item, mockId: item.id })
+    }
+  }
+  return reg
+}
+
+// ---------------------------------------------------------------- Записи, прогресс, оценки, работы
+
+async function seedStudentState(prisma, created, users) {
+  const enroll = async (reg, userKey, status, createdAt = daysAgo(30)) =>
+    prisma.enrollment.create({ data: { courseId: reg.course.id, studentId: users[userKey].id, status, createdAt } })
+
+  const lessonsOf = (reg) => reg.order.filter((i) => i.type === 'lesson')
+
+  const markLessons = (reg, userKey, mockIds, whenOf) =>
+    prisma.lessonProgress.createMany({
+      data: mockIds.map((mockId, i) => ({ lessonId: reg.items[mockId].id, studentId: users[userKey].id, completedAt: whenOf(i, mockIds.length) })),
+      skipDuplicates: true,
+    })
+
+  const addAttempt = async (reg, testMockId, userKey, a) => {
+    const test = reg.items[testMockId]
+    const questionTimes = {}
+    const answers = (a.answers ?? []).flatMap((ans) => {
+      const q = reg.questions[ans.questionId]
+      if (ans.timeSec !== undefined) questionTimes[q.id] = ans.timeSec
+      return ans.selected.map((mockOption) => ({ questionId: q.id, optionId: q.options[mockOption] }))
+    })
+    await prisma.testAttempt.create({
+      data: {
+        testId: test.id,
+        studentId: users[userKey].id,
+        attemptNumber: a.n,
+        startedAt: a.startedAt,
+        finishedAt: new Date(a.startedAt.getTime() + a.durationSec * 1000),
+        status: 'finished',
+        score: a.total ? Math.round((a.correct / a.total) * 100) : 0,
+        correctCount: a.correct,
+        totalCount: a.total,
+        passed: a.passed,
+        questionTimes: Object.keys(questionTimes).length ? questionTimes : undefined,
+        answers: { create: answers },
+      },
+    })
+  }
+
+  const addSubmission = async (reg, hwMockId, userKey, s) => {
+    const hw = reg.items[hwMockId]
+    const file = s.file ?? D.SAMPLE_FILES[hwMockId] ?? { name: 'work.zip' }
+    const submission = await prisma.submission.create({
+      data: {
+        homeworkId: hw.id,
+        studentId: users[userKey].id,
+        attempt: s.n,
+        content: s.note || null,
+        status: s.status,
+        grade: s.grade ?? null,
+        teacherComment: s.feedback || null,
+        submittedAt: s.sentAt,
+        gradedAt: s.status === 'submitted' ? null : new Date(s.sentAt.getTime() + 20 * 3_600_000),
+      },
+    })
+    if (s.withFile !== false) {
+      await prisma.attachment.create({
+        data: { homeworkId: hw.id, submissionId: submission.id, uploadedById: users[userKey].id, ...sampleFile(file.name, D.SAMPLE_FILES[hwMockId]?.text), createdAt: s.sentAt },
+      })
+    }
+  }
+
+  const statusOf = { review: 'submitted', accepted: 'graded', rework: 'needs_revision' }
+  const done = new Set() // «курс:студент:ДЗ» — для которых работа уже создана явно
+
+  // --- Явно заданные сдачи (работы на проверке, оценённые, попытки студентки Анны)
+  for (const [slug, hwId, student, sentAt, n, status, grade, note, feedback, previous = [], file] of D.SUBMISSIONS) {
+    const reg = created[slug]
+    if (!reg) continue
+    for (const p of previous) {
+      await addSubmission(reg, hwId, student, { n: p.n, note: '', status: 'needs_revision', grade: p.grade, feedback: p.feedback, sentAt: at(p.date), withFile: false })
+    }
+    await addSubmission(reg, hwId, student, { n, note, status: statusOf[status], grade, feedback, sentAt: at(sentAt), file })
+    done.add(`${slug}:${student}:${hwId}`)
+  }
+
+  // --- Курсы преподавателя: участники, прогресс, оценки по журналу
+  const teacherCourses = Object.keys(D.MEMBERS).filter((slug) => created[slug])
+  for (const slug of teacherCourses) {
+    const reg = created[slug]
+    const lessons = lessonsOf(reg)
+    const gradable = reg.order.filter((i) => i.type !== 'lesson')
+    for (const [student, progress, lastActive] of D.MEMBERS[slug]) {
+      await enroll(reg, student, 'active', daysAgo(30 + (hashString(`${student}:${slug}`) % 60)))
+      // Анна: первый модуль UX пройден полностью (student.js), у остальных — по проценту из моков
+      const count = slug === 'ux' && student === 's1' ? 4 : Math.round((progress / 100) * lessons.length)
+      await markLessons(reg, student, lessons.slice(0, count).map((l) => l.mockId), (i, total) =>
+        new Date(Date.now() - (lastActive * DAY + (total - 1 - i) * DAY + 3_600_000)))
+
+      const values = D.GRADE_SEEDS[slug]?.[student] ?? []
+      for (const [index, item] of gradable.entries()) {
+        const value = values[index]
+        if (value === null || value === undefined) continue
+        const reference = reg.items[item.mockId]
+        if (item.type === 'homework') {
+          if (done.has(`${slug}:${student}:${item.mockId}`)) continue
+          const max = reference.maxScore
+          const sentAt = attemptWhen(`${student}:${item.mockId}`, 0)
+          await addSubmission(reg, item.mockId, student, {
+            n: 1, note: '', status: 'graded', grade: Math.round((value / 10) * max), feedback: '', sentAt, withFile: false,
+          })
+        } else {
+          const spec = reg.specs[item.mockId]
+          const points = Math.round((value / 10) * spec.questions.length)
+          for (const attempt of buildTestAttempts(spec, student, points)) await addAttempt(reg, item.mockId, student, attempt)
+        }
+      }
+    }
+  }
+
+  // --- Заявки на курсы
+  for (const [student, slug, days] of D.REQUESTS) {
+    if (created[slug]) await enroll(created[slug], student, 'pending', daysAgo(days))
+  }
+
+  // --- Студентка Анна Гуща: python (student.js), sql (пройден полностью), заявка на algo
+  if (created.python) {
+    const reg = created.python
+    await enroll(reg, 's1', 'active', daysAgo(40))
+    await markLessons(reg, 's1', ['lesson-1', 'lesson-2', 'lesson-3', 'lesson-4', 'lesson-5'], (i) => daysAgo(14 - i * 2))
+    await addAttempt(reg, 'test-1', 's1', { n: 1, startedAt: at('2026-11-12T20:16'), durationSec: 810, correct: 8, total: 10, passed: true })
+    const picks = [1, 0, 2, 1, 0, 0, 0, 3, 0, 3]
+    await addAttempt(reg, 'test-2', 's1', {
+      n: 1,
+      startedAt: at('2026-11-27T20:54'),
+      durationSec: 1085,
+      correct: 5,
+      total: 10,
+      passed: false,
+      answers: picks.map((idx, i) => ({ questionId: `py-q${i + 1}`, selected: [`py-q${i + 1}-o${idx + 1}`] })),
+    })
+    // Александр Гончар завершил курс (сертификат LK-2026-00388), Иван Крупкевич учится
+    await completeCourse(reg, 's7', { base: at('2026-11-02T12:00'), correct: 9, withHomework: true })
+    await enroll(reg, 's14', 'active', daysAgo(20))
+    await markLessons(reg, 's14', ['lesson-1', 'lesson-2'], (i) => daysAgo(9 - i))
+  }
+  if (created.sql) {
+    // SQL пройден полностью: все уроки, тесты (9/10 за 940 с) и ДЗ (явные работы выше)
+    await completeCourse(created.sql, 's1', { base: at('2026-11-10T19:02'), correct: 9, withHomework: false })
+  }
+  if (created.algo) await enroll(created.algo, 's1', 'pending', daysAgo(2))
+  if (created.react) {
+    await enroll(created.react, 's3', 'active', daysAgo(25))
+    await markLessons(created.react, 's3', ['g1-l1', 'g1-l2', 'g1-l3'], (i) => daysAgo(6 - i))
+  }
+
+  // --- Сертификаты (реестр из student.js)
+  for (const [number, slug, student, date, score] of D.CERTIFICATES) {
+    const reg = created[slug]
+    if (!reg) continue
+    const enrollment = await prisma.enrollment.findUnique({ where: { courseId_studentId: { courseId: reg.course.id, studentId: users[student].id } } })
+    if (!enrollment) continue
+    // у Власовой курс UX учебный (92 %), но сертификат из реестра моков сохраняем
+    await prisma.certificate.create({ data: { enrollmentId: enrollment.id, number, issuedAt: at(`${date}T12:00:00+03:00`), score } })
+  }
+
+  async function completeCourse(reg, student, { base, correct, withHomework }) {
+    await prisma.enrollment.create({ data: { courseId: reg.course.id, studentId: users[student].id, status: 'completed', createdAt: new Date(base.getTime() - 40 * DAY) } })
+    const lessons = lessonsOf(reg)
+    await markLessons(reg, student, lessons.map((l) => l.mockId), (i) => new Date(base.getTime() - (lessons.length - i) * 3_600_000))
+    for (const item of reg.order.filter((i) => i.type === 'test')) {
+      const spec = reg.specs[item.mockId]
+      const n = spec.questions.length
+      await addAttempt(reg, item.mockId, student, {
+        n: 1,
+        startedAt: base,
+        durationSec: 940,
+        correct: n ? n : correct,
+        total: n ? n : 10,
+        passed: true,
+        // тест с вопросами проходим идеально, без вопросов — только итог
+        answers: spec.questions.map((q) => ({ questionId: q.id, selected: q.options.filter((o) => o.correct).map((o) => o.id) })),
+      })
+    }
+    if (withHomework) {
+      for (const item of reg.order.filter((i) => i.type === 'homework')) {
+        await addSubmission(reg, item.mockId, student, {
+          n: 1, note: '', status: 'graded', grade: Math.round(reg.items[item.mockId].maxScore * 0.9), feedback: 'Принято.',
+          sentAt: new Date(base.getTime() - DAY), file: { name: 'solution.zip' },
+        })
+      }
+    }
+  }
+}
+
 // ---- запуск из командной строки
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const prisma = new PrismaClient()
@@ -419,7 +539,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (process.argv.includes('--if-empty') && (await prisma.user.count()) > 0) {
       console.log('[seed] В БД уже есть пользователи — сид пропущен.')
     } else {
-      await runSeed(prisma)
+      await runSeed(prisma, { reset: process.argv.includes('--reset') || process.env.SEED_RESET === 'true' })
     }
   } catch (err) {
     console.error('[seed] Ошибка:', err)

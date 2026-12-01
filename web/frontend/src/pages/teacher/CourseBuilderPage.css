@@ -143,6 +143,13 @@
   text-decoration: underline;
 }
 
+.srow__files {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* Редактор */
 .editor__placeholder {
   margin: 0;

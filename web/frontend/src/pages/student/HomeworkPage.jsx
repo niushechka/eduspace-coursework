@@ -1,19 +1,21 @@
-import { useId, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
+import { downloadAttachment, fileToDataUrl } from '../../api/attachments'
+import * as studentApi from '../../api/student'
 import Avatar from '../../components/Avatar'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import Eyebrow from '../../components/Eyebrow'
 import Field from '../../components/Field'
+import HomeworkMaterials from '../../components/HomeworkMaterials'
 import PageHeader from '../../components/PageHeader'
 import SectionTitle from '../../components/SectionTitle'
 import StudentLayout from '../../components/StudentLayout'
 import Tag from '../../components/Tag'
 import { useStudentData } from '../../context/useStudentData'
-import { getCourse } from '../../data/catalog'
-import { getHomeworkDef } from '../../data/homework'
-import { formatSize, nowLabel } from '../../utils/format'
-import { getModuleOf, hwStatus, hwStatusMeta, isModuleUnlocked, itemKey, continuePath } from '../../utils/learning'
+import { formatSize } from '../../utils/format'
+import { continuePath, flattenModules, formatDeadline, hwStatusMeta } from '../../utils/learning'
+import { formatDateTime } from '../../utils/proctoring'
 import NotFoundPage from '../NotFoundPage'
 import './HomeworkPage.css'
 
@@ -25,38 +27,138 @@ export default function HomeworkPage() {
 }
 
 function HomeworkScreen({ courseId, hwId }) {
-  const { data, submitHomework } = useStudentData()
+  const { loadCourseDetail, reload: reloadStudent } = useStudentData()
   const inputId = useId()
+
+  const numCourseId = /^\d+$/.test(String(courseId ?? '')) ? Number(courseId) : null
+  const numHwId = /^\d+$/.test(String(hwId ?? '')) ? Number(hwId) : null
+  const requestKey = numCourseId && numHwId ? `${numCourseId}:${numHwId}` : null
+
+  const [state, setState] = useState({
+    key: null,
+    courseView: null,
+    hwData: null,
+    courseError: null,
+    hwError: null,
+  })
+
   const [files, setFiles] = useState([])
   const [comment, setComment] = useState('')
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
   const [sent, setSent] = useState(false)
 
-  const course = getCourse(courseId)
-  const item = course ? getModuleOf(courseId, hwId) : null
+  const loadAll = useCallback(async () => {
+    if (!numCourseId || !numHwId) return
+    const [courseRes, hwRes] = await Promise.allSettled([
+      loadCourseDetail(numCourseId, { force: true }),
+      studentApi.getHomework(numHwId),
+    ])
+    setState({
+      key: `${numCourseId}:${numHwId}`,
+      courseView: courseRes.status === 'fulfilled' ? courseRes.value : null,
+      courseError: courseRes.status === 'rejected' ? courseRes.reason : null,
+      hwData: hwRes.status === 'fulfilled' ? hwRes.value : null,
+      hwError: hwRes.status === 'rejected' ? hwRes.reason : null,
+    })
+  }, [numCourseId, numHwId, loadCourseDetail])
 
-  if (!course || !item || item.type !== 'homework') return <NotFoundPage />
-  if (data.enrollments[courseId] !== 'enrolled') return <Navigate to="/my-courses" replace />
+  useEffect(() => {
+    if (!requestKey) return undefined
+    let active = true
+    Promise.allSettled([
+      loadCourseDetail(numCourseId, { force: true }),
+      studentApi.getHomework(numHwId),
+    ]).then(([courseRes, hwRes]) => {
+      if (!active) return
+      setState({
+        key: requestKey,
+        courseView: courseRes.status === 'fulfilled' ? courseRes.value : null,
+        courseError: courseRes.status === 'rejected' ? courseRes.reason : null,
+        hwData: hwRes.status === 'fulfilled' ? hwRes.value : null,
+        hwError: hwRes.status === 'rejected' ? hwRes.reason : null,
+      })
+    })
+    return () => {
+      active = false
+    }
+  }, [requestKey, numCourseId, numHwId, loadCourseDetail])
 
-  const def = getHomeworkDef(courseId, hwId)
-  const status = hwStatus(data, courseId, hwId)
-  const meta = hwStatusMeta[status]
-  const history = data.submissions[itemKey(courseId, hwId)] ?? []
-  const locked = !isModuleUnlocked(data, courseId, item.moduleIndex)
-  const accepted = status === 'accepted'
+  if (!requestKey) return <NotFoundPage />
+
+  if (state.key !== requestKey) {
+    return (
+      <StudentLayout>
+        <p role="status">Загружаем задание…</p>
+      </StudentLayout>
+    )
+  }
+
+  if (state.courseError?.code === 'NOT_ENROLLED') return <Navigate to="/my-courses" replace />
+  if (state.courseError?.status === 404 || state.hwError?.status === 404) return <NotFoundPage />
+
+  if (state.courseError?.code === 'COURSE_BLOCKED' || state.hwError?.code === 'COURSE_BLOCKED') {
+    return (
+      <StudentLayout>
+        <Card>
+          <p>Доступ к материалам курса временно ограничен администратором.</p>
+          <Button to="/my-courses">К моим курсам</Button>
+        </Card>
+      </StudentLayout>
+    )
+  }
+
+  if ((state.courseError || state.hwError) && state.hwError?.code !== 'MODULE_LOCKED') {
+    const err = state.hwError ?? state.courseError
+    return (
+      <StudentLayout>
+        <Card>
+          <p>{err?.message ?? 'Не удалось загрузить задание.'}</p>
+          <Button kind="secondary" size="sm" onClick={loadAll}>
+            Повторить
+          </Button>
+        </Card>
+      </StudentLayout>
+    )
+  }
+
+  const courseView = state.courseView
+  const hwData = state.hwData
+  const course = courseView?.course
+  const modules = courseView?.modules ?? []
+  const treeItem = flattenModules(modules).find((i) => i.type === 'homework' && i.id === numHwId)
+
+  if (!course || (!hwData && !treeItem)) return <NotFoundPage />
+
+  const locked = state.hwError?.code === 'MODULE_LOCKED' || Boolean(treeItem?.locked)
+  const homework = hwData?.homework ?? treeItem
+  const status = hwData?.status ?? treeItem?.submissionStatus ?? 'none'
+  const meta = hwStatusMeta[status] ?? hwStatusMeta.none
+  const history = hwData?.submissions ?? []
+  const materials = hwData?.materials ?? []
+  const accepted = Boolean(hwData?.accepted || status === 'accepted')
+
+  const acceptList = homework.accept ?? ['.pdf', '.zip', '.txt', '.docx']
+  const maxSizeMb = homework.maxSizeMb ?? 10
+  const maxFiles = homework.maxFiles ?? 10
 
   const addFiles = (list) => {
     const problems = []
     const next = [...files]
     for (const file of Array.from(list)) {
       const ext = `.${file.name.split('.').pop().toLowerCase()}`
-      if (!def.accept.includes(ext)) {
-        problems.push(`«${file.name}»: допустимые форматы — ${def.accept.join(', ')}`)
-      } else if (file.size > def.maxSizeMb * 1024 * 1024) {
-        problems.push(`«${file.name}»: файл больше ${def.maxSizeMb} МБ`)
+      if (acceptList.length > 0 && !acceptList.includes(ext)) {
+        problems.push(`«${file.name}»: допустимые форматы — ${acceptList.join(', ')}`)
+      } else if (file.size === 0) {
+        problems.push(`«${file.name}»: файл пустой`)
+      } else if (file.size > maxSizeMb * 1024 * 1024) {
+        problems.push(`«${file.name}»: файл больше ${maxSizeMb} МБ`)
+      } else if (next.length >= maxFiles) {
+        problems.push(`Можно прикрепить не более ${maxFiles} файлов`)
+        break
       } else if (!next.some((f) => f.name === file.name)) {
-        next.push({ name: file.name, size: file.size })
+        next.push({ file, name: file.name, size: file.size })
       }
     }
     setFiles(next)
@@ -70,48 +172,58 @@ function HomeworkScreen({ courseId, hwId }) {
     addFiles(event.dataTransfer.files)
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (files.length === 0) {
-      setError('Прикрепите хотя бы один файл')
+    if (submitting) return
+    if (files.length === 0 && !comment.trim()) {
+      setError('Прикрепите хотя бы один файл или добавьте комментарий')
       return
     }
-    submitHomework(courseId, hwId, {
-      n: history.length + 1,
-      sentAt: nowLabel(),
-      status: 'review',
-      grade: null,
-      files,
-      comment: comment.trim(),
-      teacher: course.teacher,
-      feedback: '',
-    })
-    setFiles([])
-    setComment('')
+    setSubmitting(true)
     setError('')
-    setSent(true)
+    setSent(false)
+    try {
+      const encoded = await Promise.all(
+        files.map(async (item) => ({
+          name: item.name,
+          data: await fileToDataUrl(item.file),
+        })),
+      )
+      await studentApi.submitHomework(numHwId, { content: comment.trim(), files: encoded })
+      setFiles([])
+      setComment('')
+      setSent(true)
+      await Promise.all([loadAll(), reloadStudent()])
+    } catch (err) {
+      setError(err?.fields?.files ?? err?.fields?.content ?? err?.message ?? 'Не удалось отправить работу')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const meta3 = [
-    ['Срок сдачи', def.due],
-    ['Максимум', `${def.max} баллов`],
-    ['Формат', `${def.accept.join(' или ')}, до ${def.maxSizeMb} МБ`],
+    ['Срок сдачи', formatDeadline(homework.due)],
+    ['Максимум', `${homework.max} баллов`],
+    ['Формат', `${acceptList.join(' или ')}, до ${maxSizeMb} МБ`],
   ]
+
+  const requirements = homework.requirements ?? []
 
   return (
     <StudentLayout>
       <nav className="crumbs" aria-label="Навигация по разделам">
-        <Link to="/homework">Домашние задания</Link> / {course.title} / {item.moduleShort}
+        <Link to="/homework">Домашние задания</Link> / {course.title} /{' '}
+        {homework.moduleTitle ?? treeItem?.moduleTitle ?? ''}
       </nav>
-      <PageHeader title={item.title} right={<Tag tone={meta.tone}>{locked ? 'Закрыто' : meta.label}</Tag>} />
+      <PageHeader title={homework.title} right={<Tag tone={meta.tone}>{locked ? 'Закрыто' : meta.label}</Tag>} />
 
       {locked ? (
         <Card>
           <p className="hw__locked">
-            Задание откроется вместе с модулем «{item.moduleShort}». Сначала пройдите уроки и тесты
-            предыдущих модулей.
+            Задание откроется вместе с модулем «{treeItem?.moduleTitle ?? 'текущего этапа'}». Сначала пройдите уроки
+            и тесты предыдущих модулей.
           </p>
-          <Button to={continuePath(data, courseId)}>К текущему уроку</Button>
+          <Button to={continuePath(numCourseId, courseView)}>К текущему уроку</Button>
         </Card>
       ) : (
         <div className="hw">
@@ -128,15 +240,17 @@ function HomeworkScreen({ courseId, hwId }) {
             </dl>
 
             <div className="hw__text">
-              {def.description}
-              {def.requirements.length > 0 && (
+              {homework.description}
+              {requirements.length > 0 && (
                 <ul>
-                  {def.requirements.map((text) => (
+                  {requirements.map((text) => (
                     <li key={text}>{text}</li>
                   ))}
                 </ul>
               )}
             </div>
+
+            <HomeworkMaterials homeworkId={numHwId} items={materials} />
 
             {accepted ? (
               <Card>
@@ -167,7 +281,7 @@ function HomeworkScreen({ courseId, hwId }) {
                       id={inputId}
                       type="file"
                       multiple
-                      accept={def.accept.join(',')}
+                      accept={acceptList.join(',')}
                       className="visually-hidden"
                       onChange={(event) => {
                         addFiles(event.target.files)
@@ -211,7 +325,9 @@ function HomeworkScreen({ courseId, hwId }) {
                   />
 
                   <div className="hw__submit">
-                    <Button type="submit">Отправить на проверку</Button>
+                    <Button type="submit" disabled={submitting}>
+                      {submitting ? 'Отправляем…' : 'Отправить на проверку'}
+                    </Button>
                     {sent && (
                       <span className="hw__sent" role="status">
                         Работа отправлена на проверку
@@ -230,9 +346,9 @@ function HomeworkScreen({ courseId, hwId }) {
             ) : (
               <ol className="timeline">
                 {[...history].reverse().map((attempt, index) => {
-                  const attemptMeta = hwStatusMeta[attempt.status]
+                  const attemptMeta = hwStatusMeta[attempt.status] ?? hwStatusMeta.review
                   return (
-                    <li key={attempt.n} className="timeline__item">
+                    <li key={attempt.id ?? attempt.n} className="timeline__item">
                       <span
                         className={`timeline__dot timeline__dot--${index === 0 ? 'latest' : attempt.status}`}
                         aria-hidden="true"
@@ -242,14 +358,31 @@ function HomeworkScreen({ courseId, hwId }) {
                         <Tag tone={attemptMeta.tone}>{attemptMeta.label}</Tag>
                       </div>
                       <div className="timeline__date">
-                        {attempt.sentAt} · оценка{' '}
+                        {formatDateTime(attempt.sentAt)} · оценка{' '}
                         <span className="timeline__grade">
-                          {attempt.grade !== null ? `${attempt.grade} / ${def.max}` : '—'}
+                          {attempt.grade !== null && attempt.grade !== undefined
+                            ? `${attempt.grade} / ${homework.max}`
+                            : '—'}
                         </span>
                       </div>
-                      {attempt.files.length > 0 && (
+                      {attempt.files?.length > 0 && (
                         <div className="timeline__files">
-                          {attempt.files.map((file) => file.name).join(', ')}
+                          {attempt.files.map((file, idx) => (
+                            <span key={file.id ?? file.name}>
+                              {idx > 0 ? ', ' : ''}
+                              {file.id ? (
+                                <button
+                                  type="button"
+                                  className="attach__btn"
+                                  onClick={() => downloadAttachment(file)}
+                                >
+                                  {file.name}
+                                </button>
+                              ) : (
+                                file.name
+                              )}
+                            </span>
+                          ))}
                         </div>
                       )}
                       {attempt.comment && (

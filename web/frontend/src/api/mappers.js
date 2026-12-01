@@ -1,5 +1,5 @@
-// Преобразование ответов API в структуры, которые ждёт UI (моки). Все различия — только здесь.
-import { courses as mockCourses } from '../data/catalog'
+// Преобразование ответов API в структуры, удобные для UI.
+import { toDateInputValue } from '../utils/teacher'
 
 const MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 
@@ -13,7 +13,7 @@ function readExtras(id) {
   }
 }
 
-/** Телефон и «О себе» API пока не хранит — держим их локально (TODO: поля профиля на бэкенде). */
+/** Телефон и «О себе» таблица users в БД не хранит — держим их локально на устройстве. */
 export function saveProfileExtras(id, extras) {
   try {
     window.localStorage.setItem(PROFILE_PREFIX + id, JSON.stringify(extras))
@@ -22,7 +22,7 @@ export function saveProfileExtras(id, extras) {
   }
 }
 
-/** Пользователь API → пользователь UI (добавляет phone, about, since, которых нет в API). */
+/** Пользователь API → пользователь UI. */
 export function toSessionUser(apiUser) {
   const created = new Date(apiUser.createdAt)
   const since = Number.isNaN(created.getTime()) ? '' : `с ${MONTHS[created.getMonth()]} ${created.getFullYear()}`
@@ -48,37 +48,158 @@ export function toAdminUser(apiUser) {
     registeredAt: String(apiUser.createdAt).slice(0, 10),
     isBlocked: apiUser.status === 'blocked',
     approval: apiUser.status === 'pending' ? 'pending' : 'approved',
-    // TODO: описание заявки преподавателя бэкенд пока не хранит
     about: '',
   }
 }
 
-/** «Уровень: Средний. Длительность: 24 ч.» в конце описания курса → { level, hours, text }. */
-function parseDescription(description = '') {
-  const match = description.match(/\s*Уровень:\s*([^.]+)\.\s*Длительность:\s*(\d+)\s*ч\.?\s*$/)
-  if (!match) return { text: description, level: null, hours: null }
-  return { text: description.slice(0, match.index).trim(), level: match[1].trim(), hours: Number(match[2]) }
+const COVER_LABELS = {
+  python: 'Python',
+  react: 'React',
+  sql: 'SQL',
+  ux: 'UX-исследования',
+  english: 'Английский',
+  algo: 'Алгоритмы',
+  dataviz: 'Визуализация',
+  ui: 'UI-дизайн',
+  typo: 'Типографика',
 }
 
-/**
- * Курс API → карточка каталога. Если название совпало с моковым курсом, берём его slug и обложку:
- * на slug завязаны записи и учебные материалы, которых в API пока нет (TODO).
- */
+/** Курс API → карточка каталога. */
 export function toCatalogCourse(apiCourse) {
-  const mock = mockCourses.find((item) => item.title === apiCourse.title)
-  const { text, level, hours } = parseDescription(apiCourse.description)
   return {
     id: apiCourse.id,
-    slug: mock?.slug ?? String(apiCourse.id),
+    slug: apiCourse.slug ?? String(apiCourse.id),
     title: apiCourse.title,
-    description: text,
-    coverLabel: mock?.coverLabel ?? apiCourse.title,
-    cover: mock?.cover ?? apiCourse.id % 6,
-    category: apiCourse.category.name,
-    teacher: apiCourse.teacher.name,
-    lessons: apiCourse.lessonsCount,
-    hours: hours ?? mock?.hours ?? 0,
-    level: level ?? mock?.level ?? 'Начальный',
-    students: apiCourse.studentsCount,
+    description: apiCourse.description ?? '',
+    coverLabel: COVER_LABELS[apiCourse.slug] ?? apiCourse.title,
+    cover: apiCourse.cover ?? apiCourse.id % 6,
+    category: apiCourse.category?.name ?? '',
+    categoryId: apiCourse.category?.id ?? null,
+    teacher: apiCourse.teacher?.name ?? '',
+    lessons: apiCourse.lessonsCount ?? 0,
+    hours: apiCourse.hours ?? 0,
+    level: apiCourse.level ?? 'Начальный',
+    students: apiCourse.studentsCount ?? 0,
+    status: apiCourse.status ?? 'published',
+  }
+}
+
+/** ISO-дата → «Сегодня, 10:12» / «Вчера, 19:40» / «14 ноября, 18:22». */
+export function formatRelativeDateTime(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const time = date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+  const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const diffDays = Math.round((dayStart(new Date()) - dayStart(date)) / 86_400_000)
+  if (diffDays === 0) return `Сегодня, ${time}`
+  if (diffDays === 1) return `Вчера, ${time}`
+  const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+  return `${day}, ${time}`
+}
+
+/** ISO-дата → «14 ноября 2026». */
+export function formatCertificateDate(iso) {
+  if (!iso) return '—'
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+}
+
+export function toNotification(apiNote) {
+  return {
+    ...apiNote,
+    when: apiNote.when ?? formatRelativeDateTime(apiNote.createdAt),
+  }
+}
+
+export function toCertificate(apiCert) {
+  return {
+    ...apiCert,
+    date: apiCert.date ?? formatCertificateDate(apiCert.issuedAt),
+    score: apiCert.score ?? '—',
+  }
+}
+
+export function toTeacherQuestion(q) {
+  return {
+    id: q.id,
+    text: q.text ?? '',
+    kind: q.kind ?? 'single',
+    points: q.points ?? 1,
+    explain: q.explanation ?? q.explain ?? '',
+    options: (q.options ?? []).map((o) => ({
+      id: o.id,
+      text: o.text ?? '',
+      correct: Boolean(o.correct ?? o.isCorrect),
+    })),
+  }
+}
+
+export function toTeacherItem(item) {
+  if (item.type === 'homework') {
+    return {
+      ...item,
+      due: toDateInputValue(item.due),
+      description: item.description ?? '',
+      max: item.max ?? 10,
+    }
+  }
+  if (item.type === 'test') {
+    return {
+      ...item,
+      description: item.description ?? '',
+      passScore: item.passScore ?? 1,
+      questions: (item.questions ?? []).map(toTeacherQuestion),
+    }
+  }
+  return {
+    ...item,
+    content: item.content ?? '',
+    minutes: item.minutes ?? 15,
+  }
+}
+
+export function toTeacherModule(mod) {
+  return {
+    ...mod,
+    items: (mod.items ?? []).map(toTeacherItem),
+  }
+}
+
+export function toTeacherCourse(apiCourse, modules = []) {
+  return {
+    id: apiCourse.id,
+    slug: apiCourse.slug ?? String(apiCourse.id),
+    title: apiCourse.title,
+    category: apiCourse.category?.name ?? '',
+    categoryId: apiCourse.category?.id ?? null,
+    description: apiCourse.description ?? '',
+    level: apiCourse.level ?? 'Начальный',
+    hours: apiCourse.hours ?? 0,
+    status: apiCourse.displayStatus ?? (apiCourse.isBlocked ? 'blocked' : apiCourse.status ?? 'draft'),
+    publishStatus: apiCourse.status ?? 'draft',
+    isBlocked: Boolean(apiCourse.isBlocked),
+    blockedReason: apiCourse.blockedReason ?? '',
+    cover: apiCourse.cover ?? apiCourse.id % 6,
+    counts: apiCourse.counts ?? null,
+    studentsCount: apiCourse.studentsCount ?? 0,
+    pendingRequests: apiCourse.pendingRequests ?? 0,
+    modules: (modules ?? []).map(toTeacherModule),
+  }
+}
+
+export function toAdminCourse(apiCourse) {
+  return {
+    ...apiCourse,
+    categoryId: apiCourse.categoryId ?? apiCourse.category?.id ?? null,
+    categoryName: apiCourse.category?.name ?? '',
+    teacherId: apiCourse.teacherId ?? apiCourse.teacher?.id ?? null,
+    teacherName: apiCourse.teacher?.name ?? '',
+    status: apiCourse.isBlocked ? 'blocked' : apiCourse.status ?? 'draft',
+    reason: apiCourse.reason ?? '',
+    complaints: apiCourse.complaints ?? 0,
+    complaintNote: apiCourse.complaintNote ?? '',
+    modules: apiCourse.modules ?? [],
   }
 }

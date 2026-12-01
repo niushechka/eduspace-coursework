@@ -1,15 +1,41 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import Button from '../../components/Button'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { useTeacherData } from '../../context/useTeacherData'
-import { typeLabels } from '../../utils/teacher'
+import { useAttachmentCounts } from '../../hooks/useAttachments'
+import { pluralize } from '../../utils/format'
+import { courseItems, typeLabels } from '../../utils/teacher'
 
 const typeTone = { lesson: 'var(--muted)', test: 'var(--truffle)', homework: 'var(--flame-text)' }
+const itemKeyOf = (item) => item?.key ?? `${item.type}:${item.id}`
 
-/** Дерево курса: модули и элементы с добавлением, переименованием, удалением и порядком. */
-export default function StructurePanel({ course, selectedId, onSelect, readOnly }) {
+/** Дерево курса: модули и элементы с добавлением, переименованием, удалением и порядком (через API). */
+export default function StructurePanel({ course, selectedKey, onSelect, onError, readOnly }) {
   const { addModule, renameModule, deleteModule, moveModule, addItem, deleteItem, moveItem } = useTeacherData()
   const [renaming, setRenaming] = useState(null) // { id, title }
+  const [busy, setBusy] = useState(false)
+
+  const homeworkIds = useMemo(
+    () =>
+      courseItems(course)
+        .filter((i) => i.type === 'homework')
+        .map((i) => i.id),
+    [course],
+  )
+  const attachCounts = useAttachmentCounts(homeworkIds)
+
+  const runAction = async (fn) => {
+    if (busy) return
+    onError?.('')
+    setBusy(true)
+    try {
+      await fn()
+    } catch (err) {
+      onError?.(err instanceof Error ? err.message : 'Не удалось выполнить операцию')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const startRename = (module) => setRenaming({ id: module.id, title: module.title })
 
@@ -17,16 +43,29 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
     if (!renaming) return
     const title = renaming.title.trim()
     if (!title) return
-    renameModule(course.id, renaming.id, title)
-    setRenaming(null)
+    const targetId = renaming.id
+    void runAction(async () => {
+      await renameModule(course.id, targetId, title)
+      setRenaming(null)
+    })
   }
 
-  const handleAddModule = () => {
-    const id = addModule(course.id)
-    setRenaming({ id, title: 'Новый модуль' })
-  }
+  const handleAddModule = () =>
+    runAction(async () => {
+      const mod = await addModule(course.id, 'Новый модуль')
+      setRenaming({ id: mod.id, title: mod.title })
+    })
 
-  const handleAddItem = (moduleId, type) => onSelect(addItem(course.id, moduleId, type))
+  const handleAddItem = (moduleId, type) =>
+    runAction(async () => {
+      const defaults = {
+        lesson: { title: 'Новый урок', minutes: 15, content: '' },
+        test: { title: 'Новый тест', timeLimitMin: 20, maxAttempts: 3, passScore: 1, showExplanations: true },
+        homework: { title: 'Новое домашнее задание', description: '', max: 10 },
+      }
+      const created = await addItem(course.id, moduleId, type, defaults[type])
+      onSelect(itemKeyOf(created))
+    })
 
   return (
     <div className="structure">
@@ -55,7 +94,7 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
                     autoFocus
                     onFocus={(event) => event.target.select()}
                   />
-                  <Button kind="dark" size="sm" type="submit" disabled={!renaming.title.trim()}>
+                  <Button kind="dark" size="sm" type="submit" disabled={busy || !renaming.title.trim()}>
                     Готово
                   </Button>
                   <Button kind="ghost" size="sm" onClick={() => setRenaming(null)}>
@@ -71,8 +110,8 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
                         type="button"
                         className="tbtn tbtn--arrow"
                         aria-label={`Поднять модуль «${module.title}»`}
-                        disabled={moduleIndex === 0}
-                        onClick={() => moveModule(course.id, module.id, -1)}
+                        disabled={busy || moduleIndex === 0}
+                        onClick={() => runAction(() => moveModule(course.id, module.id, -1))}
                       >
                         ↑
                       </button>
@@ -80,8 +119,8 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
                         type="button"
                         className="tbtn tbtn--arrow"
                         aria-label={`Опустить модуль «${module.title}»`}
-                        disabled={moduleIndex === course.modules.length - 1}
-                        onClick={() => moveModule(course.id, module.id, 1)}
+                        disabled={busy || moduleIndex === course.modules.length - 1}
+                        onClick={() => runAction(() => moveModule(course.id, module.id, 1))}
                       >
                         ↓
                       </button>
@@ -91,7 +130,7 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
                       <ConfirmButton
                         ariaLabel={`Удалить модуль «${module.title}»`}
                         question={module.items.length ? `Удалить с ${module.items.length} эл.?` : 'Удалить?'}
-                        onConfirm={() => deleteModule(course.id, module.id)}
+                        onConfirm={() => runAction(() => deleteModule(course.id, module.id))}
                       />
                     </span>
                   )}
@@ -102,9 +141,10 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
             <div className="module__box">
               {module.items.length === 0 && <div className="module__empty">В модуле пока пусто</div>}
               {module.items.map((item, index) => {
-                const selected = item.id === selectedId
+                const key = itemKeyOf(item)
+                const selected = key === selectedKey
                 return (
-                  <div key={item.id} className={selected ? 'srow srow--selected' : 'srow'}>
+                  <div key={key} className={selected ? 'srow srow--selected' : 'srow'}>
                     <span className="srow__type" style={{ color: typeTone[item.type] }}>
                       {typeLabels[item.type]}
                     </span>
@@ -112,10 +152,15 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
                       type="button"
                       className="srow__title"
                       aria-current={selected ? 'true' : undefined}
-                      onClick={() => onSelect(item.id)}
+                      onClick={() => onSelect(key)}
                     >
                       {item.title || 'Без названия'}
                     </button>
+                    {item.type === 'homework' && (attachCounts[item.id] ?? 0) > 0 && (
+                      <span className="srow__files">
+                        {pluralize(attachCounts[item.id], 'файл', 'файла', 'файлов')}
+                      </span>
+                    )}
                     <span className="srow__tools">
                       {!readOnly && (
                         <>
@@ -123,8 +168,8 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
                             type="button"
                             className="tbtn tbtn--arrow"
                             aria-label={`Поднять «${item.title}»`}
-                            disabled={index === 0}
-                            onClick={() => moveItem(course.id, item.id, -1)}
+                            disabled={busy || index === 0}
+                            onClick={() => runAction(() => moveItem(course.id, item.type, item.id, -1))}
                           >
                             ↑
                           </button>
@@ -132,20 +177,25 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
                             type="button"
                             className="tbtn tbtn--arrow"
                             aria-label={`Опустить «${item.title}»`}
-                            disabled={index === module.items.length - 1}
-                            onClick={() => moveItem(course.id, item.id, 1)}
+                            disabled={busy || index === module.items.length - 1}
+                            onClick={() => runAction(() => moveItem(course.id, item.type, item.id, 1))}
                           >
                             ↓
                           </button>
                         </>
                       )}
-                      <button type="button" className="tbtn" onClick={() => onSelect(item.id)}>
+                      <button type="button" className="tbtn" onClick={() => onSelect(key)}>
                         {readOnly ? 'Открыть' : 'Изменить'}
                       </button>
                       {!readOnly && (
                         <ConfirmButton
                           ariaLabel={`Удалить «${item.title}»`}
-                          onConfirm={() => deleteItem(course.id, item.id)}
+                          onConfirm={() =>
+                            runAction(async () => {
+                              await deleteItem(course.id, item.type, item.id)
+                              if (selected) onSelect(null)
+                            })
+                          }
                         />
                       )}
                     </span>
@@ -156,13 +206,13 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
 
             {!readOnly && (
               <div className="module__add">
-                <Button kind="ghost" size="sm" onClick={() => handleAddItem(module.id, 'lesson')}>
+                <Button kind="ghost" size="sm" disabled={busy} onClick={() => handleAddItem(module.id, 'lesson')}>
                   + Урок
                 </Button>
-                <Button kind="ghost" size="sm" onClick={() => handleAddItem(module.id, 'test')}>
+                <Button kind="ghost" size="sm" disabled={busy} onClick={() => handleAddItem(module.id, 'test')}>
                   + Тест
                 </Button>
-                <Button kind="ghost" size="sm" onClick={() => handleAddItem(module.id, 'homework')}>
+                <Button kind="ghost" size="sm" disabled={busy} onClick={() => handleAddItem(module.id, 'homework')}>
                   + Домашнее задание
                 </Button>
               </div>
@@ -172,7 +222,7 @@ export default function StructurePanel({ course, selectedId, onSelect, readOnly 
       })}
 
       {!readOnly && (
-        <Button kind="secondary" onClick={handleAddModule}>
+        <Button kind="secondary" disabled={busy} onClick={handleAddModule}>
           + Добавить модуль
         </Button>
       )}

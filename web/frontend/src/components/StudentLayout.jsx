@@ -2,7 +2,6 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { useStudentData } from '../context/useStudentData'
 import { useStudentSearchIndex } from '../hooks/useCabinetSearchIndex'
-import { pendingHomeworkCount } from '../utils/learning'
 import CabinetLayout from './CabinetLayout'
 
 const startsWithAny = (pathname, prefixes) =>
@@ -38,7 +37,7 @@ export default function StudentLayout({ children }) {
     {
       label: 'Домашние задания',
       to: '/homework',
-      count: pendingHomeworkCount(data),
+      count: data.dashboard?.stats?.pendingHomework ?? 0,
       isActive: (p) => p === '/homework' || inCourse(p, 'homework'),
     },
   ]

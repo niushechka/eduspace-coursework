@@ -24,7 +24,12 @@ export default function TeacherLayout({ children }) {
       isActive: (p) => startsWithAny(p, ['/teacher/courses']),
     },
     { label: 'Проверка работ', to: '/teacher/review', count: reviewCount },
-    { label: 'Студенты и заявки', to: '/teacher/students', count: data.requests.length },
+    {
+      label: 'Студенты и заявки',
+      to: '/teacher/students',
+      count: data.requests.length,
+      isActive: (p) => startsWithAny(p, ['/teacher/students']),
+    },
     { label: 'Журнал и статистика', to: '/teacher/gradebook' },
   ]
 

@@ -69,6 +69,8 @@ export function loadConfig(overrides = {}) {
     // Фото профиля: лимит тела только для PUT /api/auth/me/avatar и размер файла после декодирования
     avatarBodyLimit: env.AVATAR_BODY_LIMIT ?? '1mb',
     avatarMaxBytes: toInt(env.AVATAR_MAX_BYTES, 300 * 1024),
+    // Файлы ДЗ (base64 в JSON): лимит тела только для маршрутов загрузки; сам файл — до 10 МБ (services/files.js)
+    attachmentBodyLimit: env.ATTACHMENT_BODY_LIMIT ?? '15mb',
 
     jwt: {
       accessSecret: resolveSecret('JWT_ACCESS_SECRET', env.JWT_ACCESS_SECRET, isProduction, warnings),
@@ -102,6 +104,16 @@ export function loadConfig(overrides = {}) {
     authRateLimit: {
       windowMs: toInt(env.AUTH_RATE_WINDOW_MS, 15 * 60 * 1000),
       max: toInt(env.AUTH_RATE_MAX, 200),
+    },
+
+    // Общий лимит запросов к /api с одного IP и отдельный — на загрузку файлов
+    apiRateLimit: {
+      windowMs: toInt(env.API_RATE_WINDOW_MS, 60 * 1000),
+      max: toInt(env.API_RATE_MAX, 600),
+    },
+    uploadRateLimit: {
+      windowMs: toInt(env.UPLOAD_RATE_WINDOW_MS, 60 * 1000),
+      max: toInt(env.UPLOAD_RATE_MAX, 30),
     },
 
     seed: (env.SEED ?? 'auto').toLowerCase(),

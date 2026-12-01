@@ -6,14 +6,13 @@ import PageHeader from '../../components/PageHeader'
 import Tag from '../../components/Tag'
 import TeacherLayout from '../../components/TeacherLayout'
 import { useTeacherData } from '../../context/useTeacherData'
-import { courseStatusMeta } from '../../data/teacherData'
 import { pluralize } from '../../utils/format'
-import { courseCounts } from '../../utils/teacher'
+import { courseCounts, courseStatusMeta } from '../../utils/teacher'
 import './CoursesPage.css'
 
 /** Список курсов преподавателя — вход в конструктор. */
 export default function CoursesPage() {
-  const { data } = useTeacherData()
+  const { data, loading, error, reload } = useTeacherData()
   const [searchParams] = useSearchParams()
   const query = (searchParams.get('q') ?? '').trim().toLowerCase()
 
@@ -31,7 +30,18 @@ export default function CoursesPage() {
         }
       />
 
-      {courses.length === 0 ? (
+      {error && data.courses.length === 0 ? (
+        <Card>
+          <p>{error}</p>
+          <Button kind="secondary" size="sm" onClick={reload}>
+            Повторить
+          </Button>
+        </Card>
+      ) : loading && data.courses.length === 0 ? (
+        <Card>
+          <span role="status">Загружаем ваши курсы…</span>
+        </Card>
+      ) : courses.length === 0 ? (
         <Card>
           {query ? 'По вашему запросу курсов не нашлось.' : 'Пока нет ни одного курса — создайте первый.'}
         </Card>
@@ -39,9 +49,9 @@ export default function CoursesPage() {
         <Card pad={0}>
           <ul className="course-list">
             {courses.map((course) => {
-              const counts = courseCounts(course)
-              const status = courseStatusMeta[course.status]
-              const students = (data.enrollments[course.id] ?? []).filter((m) => m.status === 'active').length
+              const counts = courseCounts(data.courseDetails?.[course.id] ?? course)
+              const status = courseStatusMeta[course.status] ?? courseStatusMeta.draft
+              const students = course.studentsCount ?? 0
               return (
                 <li key={course.id} className="course-list__item">
                   <div className="course-list__cover">

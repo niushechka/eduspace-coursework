@@ -1,44 +1,78 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from './http'
-import { toCatalogCourse } from './mappers'
+import { fetchAllCatalogCourses, fetchCategories } from './catalog'
 
-// Каталог открыт всем и меняется редко — кэшируем ответ на время жизни страницы.
 let cache = null
+let inflight = null
+const listeners = new Set()
 
-async function loadCatalog() {
-  const [categories, courses] = await Promise.all([
-    api.get('/api/categories', { auth: false }),
-    api.get('/api/courses', { auth: false }),
-  ])
-  return {
-    categories: categories.items.map((item) => item.name),
-    courses: courses.items.map(toCatalogCourse),
-  }
+function notify() {
+  listeners.forEach((fn) => fn())
 }
 
-/** Публичный каталог из /api/categories и /api/courses: { categories, courses, loading, error, reload }. */
+/** Сбрасывает кэш каталога после изменений курсов/категорий преподавателем или администратором. */
+export function invalidateCatalogCache() {
+  cache = null
+  notify()
+}
+
+async function loadCatalog() {
+  if (!inflight) {
+    inflight = Promise.all([fetchCategories(), fetchAllCatalogCourses()])
+      .then(([categoryItems, courses]) => ({
+        categoryItems,
+        categories: categoryItems.map((item) => item.name),
+        courses,
+      }))
+      .finally(() => {
+        inflight = null
+      })
+  }
+  return inflight
+}
+
+/** Публичный каталог из /api/categories и /api/courses: { categories, categoryItems, courses, loading, error, reload }. */
 export function useCatalog() {
   const [state, setState] = useState(() => ({ data: cache, error: '', loading: !cache }))
 
-  const load = useCallback(async () => {
-    setState((prev) => ({ ...prev, loading: true, error: '' }))
+  const load = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setState((prev) => ({ ...prev, loading: !prev.data, error: '' }))
     try {
-      cache = await loadCatalog()
-      setState({ data: cache, error: '', loading: false })
+      const data = await loadCatalog()
+      cache = data
+      setState({ data, error: '', loading: false })
     } catch (error) {
-      setState((prev) => ({ ...prev, loading: false, error: error.message }))
+      setState((prev) => ({ ...prev, loading: false, error: prev.data ? '' : error.message }))
     }
   }, [])
 
   useEffect(() => {
-    if (!cache) load()
-  }, [load])
+    let active = true
+    const run = async () => {
+      try {
+        const data = await loadCatalog()
+        cache = data
+        if (active) setState({ data, error: '', loading: false })
+      } catch (error) {
+        if (active) setState((prev) => ({ ...prev, loading: false, error: prev.data ? '' : error.message }))
+      }
+    }
+    const onInvalidate = () => {
+      void run()
+    }
+    listeners.add(onInvalidate)
+    void run()
+    return () => {
+      active = false
+      listeners.delete(onInvalidate)
+    }
+  }, [])
 
   return {
     categories: state.data?.categories ?? [],
+    categoryItems: state.data?.categoryItems ?? [],
     courses: state.data?.courses ?? [],
     loading: state.loading,
     error: state.error,
-    reload: load,
+    reload: () => load({ silent: false }),
   }
 }

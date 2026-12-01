@@ -3,8 +3,8 @@ import Button from '../../components/Button'
 import Check from '../../components/Check'
 import Eyebrow from '../../components/Eyebrow'
 import Field from '../../components/Field'
-import Select from '../../components/Select'
 import SectionTitle from '../../components/SectionTitle'
+import Select from '../../components/Select'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { pluralize } from '../../utils/format'
 import { questionError, uid, validateTest } from '../../utils/teacher'
@@ -25,45 +25,37 @@ const newQuestion = () => ({
   options: [newOption(), newOption()],
 })
 
-/** Редактор теста: настройки (время, попытки, проходной балл) и вопросы с вариантами ответов. */
+/** Редактор теста: настройки (время, попытки, проходной балл) и вопросы с вариантами ответов (через API). */
 export default function TestEditor({ item, readOnly, onSave, onDelete }) {
   const [values, setValues] = useState({
-    title: item.title,
-    timeLimitMin: String(item.timeLimitMin),
-    maxAttempts: String(item.maxAttempts),
-    passScore: String(item.passScore),
-    showExplanations: item.showExplanations,
+    title: item.title ?? '',
+    timeLimitMin: String(item.timeLimitMin ?? 20),
+    maxAttempts: String(item.maxAttempts ?? 3),
+    passScore: String(item.passScore ?? 1),
+    showExplanations: item.showExplanations ?? true,
   })
-  const [questions, setQuestions] = useState(item.questions)
+  const [questions, setQuestions] = useState(item.questions ?? [])
   const [openId, setOpenId] = useState(null)
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
   const touch = () => setSaved(false)
 
   const setValue = (name) => (event) => {
     setValues((prev) => ({ ...prev, [name]: event.target.value }))
-    setErrors((prev) => ({ ...prev, [name]: '' }))
+    setErrors((prev) => ({ ...prev, [name]: '', form: '' }))
     touch()
   }
 
   const changeQuestions = (updater) => {
     setQuestions(updater)
-    setErrors((prev) => ({ ...prev, questions: '' }))
+    setErrors((prev) => ({ ...prev, questions: '', form: '' }))
     touch()
   }
 
   const updateQuestion = (id, patch) =>
     changeQuestions((list) => list.map((q) => (q.id === id ? { ...q, ...patch } : q)))
-
-  const moveQuestion = (index, dir) =>
-    changeQuestions((list) => {
-      const target = index + dir
-      if (target < 0 || target >= list.length) return list
-      const next = [...list]
-      ;[next[index], next[target]] = [next[target], next[index]]
-      return next
-    })
 
   const addQuestion = () => {
     const q = newQuestion()
@@ -77,7 +69,6 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
   }
 
   const changeKind = (q, kind) => {
-    // при переходе на «один вариант» оставляем только первый верный
     let seen = false
     const options = q.options.map((opt) => {
       if (kind === 'single' && opt.correct) {
@@ -97,8 +88,9 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
     updateQuestion(q.id, { options })
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (saving) return
     const draft = { ...values, questions }
     const nextErrors = validateTest(draft)
     setErrors(nextErrors)
@@ -108,20 +100,35 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
       setSaved(false)
       return
     }
-    onSave({
-      title: values.title.trim(),
-      timeLimitMin: Number(values.timeLimitMin),
-      maxAttempts: Number(values.maxAttempts),
-      passScore: Number(values.passScore),
-      showExplanations: values.showExplanations,
-      questions: questions.map((q) => ({
-        ...q,
-        text: q.text.trim(),
-        explain: q.explain.trim(),
-        options: q.options.map((opt) => ({ ...opt, text: opt.text.trim() })),
-      })),
-    })
-    setSaved(true)
+    setSaving(true)
+    try {
+      await onSave({
+        title: values.title.trim(),
+        timeLimitMin: Number(values.timeLimitMin),
+        maxAttempts: Number(values.maxAttempts),
+        passScore: Number(values.passScore),
+        showExplanations: values.showExplanations,
+        questions: questions.map((q) => ({
+          ...q,
+          text: q.text.trim(),
+          explain: (q.explain ?? '').trim(),
+          options: q.options.map((opt) => ({ ...opt, text: opt.text.trim() })),
+        })),
+      })
+      setSaved(true)
+    } catch (err) {
+      const fields = err?.fields ?? {}
+      setErrors({
+        title: fields.title ?? '',
+        timeLimitMin: fields.timeLimitMin ?? '',
+        maxAttempts: fields.maxAttempts ?? '',
+        passScore: fields.passScore ?? '',
+        form: err?.message ?? 'Не удалось сохранить тест',
+      })
+      setSaved(false)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const problems = errors.questionProblems ?? {}
@@ -137,7 +144,7 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
         onDelete={onDelete}
       />
 
-      <fieldset className="editor__set" disabled={readOnly}>
+      <fieldset className="editor__set" disabled={readOnly || saving}>
         <Field label="Название теста" value={values.title} onChange={setValue('title')} error={errors.title} />
         <div className="editor__row editor__row--three">
           <Field
@@ -205,24 +212,6 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
                     <span className="question__text">{q.text.trim() || 'Новый вопрос'}</span>
                   </button>
                   <span className="question__tools">
-                    <button
-                      type="button"
-                      className="tbtn tbtn--arrow"
-                      aria-label={`Поднять вопрос ${index + 1}`}
-                      disabled={index === 0 || readOnly}
-                      onClick={() => moveQuestion(index, -1)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      className="tbtn tbtn--arrow"
-                      aria-label={`Опустить вопрос ${index + 1}`}
-                      disabled={index === questions.length - 1 || readOnly}
-                      onClick={() => moveQuestion(index, 1)}
-                    >
-                      ↓
-                    </button>
                     <button type="button" className="tbtn" onClick={() => setOpenId(open ? null : q.id)}>
                       {open ? 'Свернуть' : 'Изменить'}
                     </button>
@@ -296,7 +285,7 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
                       <Button
                         kind="ghost"
                         size="sm"
-                        disabled={q.options.length >= 8}
+                        disabled={q.options.length >= 10}
                         onClick={() => updateQuestion(q.id, { options: [...q.options, newOption()] })}
                       >
                         + Вариант ответа
@@ -306,7 +295,7 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
                       multiline
                       rows={2}
                       label="Пояснение к ответу (необязательно)"
-                      value={q.explain}
+                      value={q.explain ?? ''}
                       onChange={(event) => updateQuestion(q.id, { explain: event.target.value })}
                     />
                     {error && (
@@ -330,7 +319,13 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
         </div>
       </fieldset>
 
-      {!readOnly && <SaveRow saved={saved} label="Сохранить тест" />}
+      {errors.form && (
+        <p className="editor__error" role="alert">
+          {errors.form}
+        </p>
+      )}
+
+      {!readOnly && <SaveRow saved={saved} saving={saving} label="Сохранить тест" />}
     </form>
   )
 }

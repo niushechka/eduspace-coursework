@@ -11,169 +11,235 @@ import StudentLayout from '../../components/StudentLayout'
 import Tag from '../../components/Tag'
 import { useAuth } from '../../context/useAuth'
 import { useStudentData } from '../../context/useStudentData'
-import { deadlines, recentGrades } from '../../data/student'
 import { greeting, pluralize } from '../../utils/format'
-import {
-  continuePath,
-  courseProgress,
-  currentItem,
-  enrolledCourses,
-  isCourseCompleted,
-  learningTarget,
-} from '../../utils/learning'
+import { formatDeadlineShort, itemPath } from '../../utils/learning'
 import './DashboardPage.css'
 
-/** Короткая подпись текущего шага курса: «Урок 6 из 28». */
-function stepLabel(data, course) {
-  if (isCourseCompleted(data, course.slug)) return 'Курс завершён · сертификат готов'
-  const current = currentItem(data, course.slug)
-  const { total } = courseProgress(data, course.slug)
-  if (!current) return `Уроков: ${total}`
-  return current.type === 'lesson' ? `Урок ${current.lessonNo} из ${total}` : current.title
+function stepLabel(entry) {
+  if (entry.enrollment?.status === 'completed') return 'Курс завершён · сертификат готов'
+  const total = entry.progress?.total ?? 0
+  if (entry.current) return entry.current.title
+  return `Уроков: ${total}`
+}
+
+function gradeTone(status) {
+  if (status === 'accepted' || status === 'passed') return 'blue'
+  if (status === 'rework' || status === 'failed' || status === 'invalid') return 'truffle'
+  return 'neutral'
+}
+
+function gradeDefaultNote(grade) {
+  if (grade.note) return grade.note
+  if (grade.status === 'rework') return 'Отправлено на доработку'
+  if (grade.status === 'invalid') return 'Не засчитан — нарушение правил'
+  if (grade.status === 'failed') return 'Не зачтено'
+  if (grade.status === 'accepted' || grade.status === 'passed') return 'Зачтено'
+  return ''
 }
 
 export default function DashboardPage() {
   const { user } = useAuth()
-  const { data } = useStudentData()
+  const { data, loading, error, reload } = useStudentData()
   const [hour] = useState(() => new Date().getHours())
 
-  const target = learningTarget(data)
-  const active = target?.course
-  const current = active ? currentItem(data, active.slug) : null
-  const progress = active ? courseProgress(data, active.slug) : null
-  const myCourses = enrolledCourses(data)
+  const { dashboard, courses } = data
+  const enrolledCourses = (courses ?? []).filter(
+    (entry) => entry.enrollment?.uiStatus === 'enrolled' && entry.course?.status !== 'blocked',
+  )
+  const active = enrolledCourses.find((entry) => entry.current) ?? enrolledCourses[0] ?? null
+  const current = active?.current ?? null
+  const progress = active?.progress ?? { done: 0, total: 0, percent: 0 }
+
+  const weeklyLessons = dashboard?.stats?.weeklyLessons ?? 0
+  const deadlines = dashboard?.deadlines ?? []
+  const recentGrades = dashboard?.recentGrades ?? []
 
   const subtitle = active
-    ? `На этой неделе вы прошли ${pluralize(data.weeklyLessons, 'урок', 'урока', 'уроков')}. ` +
+    ? `На этой неделе вы прошли ${pluralize(weeklyLessons, 'урок', 'урока', 'уроков')}. ` +
       (progress.done < progress.total
-        ? `До конца курса «${active.title}» осталось ${pluralize(progress.total - progress.done, 'урок', 'урока', 'уроков')}.`
-        : `Курс «${active.title}» пройден полностью.`)
-    : 'Запишитесь на курс в каталоге, чтобы начать обучение.'
+        ? `До конца курса «${active.course.title}» осталось ${pluralize(progress.total - progress.done, 'урок', 'урока', 'уроков')}.`
+        : `Курс «${active.course.title}» пройден полностью.`)
+    : loading
+      ? 'Загружаем ваши курсы…'
+      : 'Запишитесь на курс в каталоге, чтобы начать обучение.'
+
+  const resumeTo = active
+    ? current
+      ? itemPath(active.course.id, current)
+      : `/courses/${active.course.id}`
+    : '/catalog'
 
   return (
     <StudentLayout>
       <PageHeader title={`${greeting(hour)}, ${user.firstName}`} sub={subtitle} />
 
-      <div className="dash__grid">
-        {active ? (
-          <section className="resume" aria-label="Продолжить обучение">
-            <CourseCover variant={active.cover} height="100%" radius={0} label="Продолжить" className="resume__cover" />
-            <div className="resume__body">
-              <Eyebrow color="var(--footer-muted)">
-                {active.title}
-                {current ? ` · модуль ${current.moduleNo}` : ''}
-              </Eyebrow>
-              <h2 className="resume__title">
-                {current
-                  ? current.type === 'lesson'
-                    ? `Урок ${current.lessonNo}. ${current.title}`
-                    : current.title
-                  : 'Все уроки пройдены'}
-              </h2>
-              <div className="resume__sub">
-                {current?.type === 'lesson'
-                  ? `${current.minutes} минут · видео и конспект`
-                  : current
-                    ? 'Тест по пройденному модулю'
-                    : 'Можно вернуться к любому уроку'}
-              </div>
-              <div className="resume__progress">
-                <ProgressBar value={progress.percent} dark height={8} label={`Прогресс по курсу «${active.title}»`} />
-                <Eyebrow color="var(--pal)">
-                  {progress.done} / {progress.total}
-                </Eyebrow>
-              </div>
-              <div className="resume__action">
-                <Button to={target.path}>{current?.type === 'test' ? 'Перейти к тесту' : 'Продолжить урок'}</Button>
-              </div>
-            </div>
-          </section>
-        ) : (
-          <Card className="dash__empty">
-            <h2 className="dash__empty-title">Вы пока не записаны на курсы</h2>
-            <p className="dash__empty-text">Выберите курс в каталоге и подайте заявку — преподаватель подтвердит запись.</p>
-            <Button to="/catalog">Открыть каталог</Button>
-          </Card>
-        )}
-
+      {error && courses.length === 0 ? (
         <Card>
-          <SectionTitle>Ближайшие сроки</SectionTitle>
-          <ul className="deadlines">
-            {deadlines.map((item) => (
-              <li key={item.title} className="deadlines__item">
-                <Link to={item.to} className="deadlines__link">
-                  <span>
-                    <span className="deadlines__title">{item.title}</span>
-                    <span className="deadlines__course">{item.course}</span>
-                  </span>
-                  <Tag tone={item.tone}>{item.when}</Tag>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <h2 className="dash__empty-title">Не удалось загрузить данные кабинета</h2>
+          <p className="dash__empty-text">{error}</p>
+          <Button kind="secondary" size="sm" onClick={reload}>
+            Повторить
+          </Button>
         </Card>
-      </div>
-
-      <div className="dash__grid dash__grid--lower">
-        <section aria-labelledby="my-courses-title">
-          <div className="dash__heading" id="my-courses-title">
-            <SectionTitle
-              right={
-                <Button kind="ghost" to="/catalog">
-                  Все курсы →
-                </Button>
-              }
-            >
-              Мои курсы
-            </SectionTitle>
-          </div>
-          <Card pad={0}>
-            {myCourses.length === 0 ? (
-              <p className="dash__muted">Пока нет курсов, на которые вы записаны.</p>
+      ) : (
+        <>
+          <div className="dash__grid">
+            {loading && courses.length === 0 ? (
+              <Card className="dash__empty">
+                <p className="dash__empty-text" role="status">
+                  Загружаем учебный план…
+                </p>
+              </Card>
+            ) : active ? (
+              <section className="resume" aria-label="Продолжить обучение">
+                <CourseCover
+                  variant={active.course.cover ?? active.course.id % 6}
+                  height="100%"
+                  radius={0}
+                  label="Продолжить"
+                  className="resume__cover"
+                />
+                <div className="resume__body">
+                  <Eyebrow color="var(--footer-muted)">{active.course.title}</Eyebrow>
+                  <h2 className="resume__title">{current ? current.title : 'Все уроки пройдены'}</h2>
+                  <div className="resume__sub">
+                    {current?.type === 'lesson'
+                      ? 'Следующий урок по программе'
+                      : current?.type === 'test'
+                        ? 'Тест по пройденному модулю'
+                        : current?.type === 'homework'
+                          ? 'Домашнее задание модуля'
+                          : 'Можно вернуться к любому уроку'}
+                  </div>
+                  <div className="resume__progress">
+                    <ProgressBar
+                      value={progress.percent}
+                      dark
+                      height={8}
+                      label={`Прогресс по курсу «${active.course.title}»`}
+                    />
+                    <Eyebrow color="var(--pal)">
+                      {progress.done} / {progress.total}
+                    </Eyebrow>
+                  </div>
+                  <div className="resume__action">
+                    <Button to={resumeTo}>
+                      {current?.type === 'test'
+                        ? 'Перейти к тесту'
+                        : current?.type === 'homework'
+                          ? 'Перейти к заданию'
+                          : 'Продолжить урок'}
+                    </Button>
+                  </div>
+                </div>
+              </section>
             ) : (
-              <ul className="course-rows">
-                {myCourses.map((course) => {
-                  const p = courseProgress(data, course.slug)
-                  return (
-                    <li key={course.id} className="course-rows__item">
-                      <Link to={continuePath(data, course.slug)} className="course-rows__link">
-                        <CourseCover variant={course.cover} height={56} />
-                        <span className="course-rows__text">
-                          <span className="course-rows__title">{course.title}</span>
-                          <span className="course-rows__sub">{stepLabel(data, course)}</span>
+              <Card className="dash__empty">
+                <h2 className="dash__empty-title">Вы пока не записаны на курсы</h2>
+                <p className="dash__empty-text">
+                  Выберите курс в каталоге и подайте заявку — преподаватель подтвердит запись.
+                </p>
+                <Button to="/catalog">Открыть каталог</Button>
+              </Card>
+            )}
+
+            <Card>
+              <SectionTitle>Ближайшие сроки</SectionTitle>
+              {deadlines.length === 0 ? (
+                <p className="dash__muted">Ближайших дедлайнов нет.</p>
+              ) : (
+                <ul className="deadlines">
+                  {deadlines.map((item) => (
+                    <li key={`${item.course.id}-${item.homeworkId}`} className="deadlines__item">
+                      <Link to={`/courses/${item.course.id}/homework/${item.homeworkId}`} className="deadlines__link">
+                        <span>
+                          <span className="deadlines__title">{item.title}</span>
+                          <span className="deadlines__course">{item.course.title}</span>
                         </span>
-                        <span className="course-rows__progress">
-                          <ProgressBar value={p.percent} label={`Прогресс по курсу «${course.title}»`} />
-                          <Eyebrow color="var(--abyss)">{p.percent}%</Eyebrow>
-                        </span>
+                        <Tag tone={item.overdue ? 'truffle' : 'flame'}>
+                          {item.overdue ? 'просрочено' : formatDeadlineShort(item.dueAt)}
+                        </Tag>
                       </Link>
                     </li>
-                  )
-                })}
-              </ul>
-            )}
-          </Card>
-        </section>
-
-        <section aria-labelledby="grades-title">
-          <div className="dash__heading" id="grades-title">
-            <SectionTitle>Последние оценки</SectionTitle>
+                  ))}
+                </ul>
+              )}
+            </Card>
           </div>
-          <Card>
-            <ul className="grades">
-              {recentGrades.map((grade) => (
-                <li key={grade.title} className="grades__item">
-                  <div className="grades__head">
-                    <span className="grades__title">{grade.title}</span>
-                    <Tag tone={grade.tone}>{grade.score}</Tag>
-                  </div>
-                  <div className="grades__note">{grade.note}</div>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </section>
-      </div>
+
+          <div className="dash__grid dash__grid--lower">
+            <section aria-labelledby="my-courses-title">
+              <div className="dash__heading" id="my-courses-title">
+                <SectionTitle
+                  right={
+                    <Button kind="ghost" to="/catalog">
+                      Все курсы →
+                    </Button>
+                  }
+                >
+                  Мои курсы
+                </SectionTitle>
+              </div>
+              <Card pad={0}>
+                {enrolledCourses.length === 0 ? (
+                  <p className="dash__muted">Пока нет курсов, на которые вы записаны.</p>
+                ) : (
+                  <ul className="course-rows">
+                    {enrolledCourses.map((entry) => {
+                      const p = entry.progress ?? { percent: 0 }
+                      const to = entry.current
+                        ? itemPath(entry.course.id, entry.current)
+                        : `/courses/${entry.course.id}`
+                      return (
+                        <li key={entry.course.id} className="course-rows__item">
+                          <Link to={to} className="course-rows__link">
+                            <CourseCover variant={entry.course.cover ?? entry.course.id % 6} height={56} />
+                            <span className="course-rows__text">
+                              <span className="course-rows__title">{entry.course.title}</span>
+                              <span className="course-rows__sub">{stepLabel(entry)}</span>
+                            </span>
+                            <span className="course-rows__progress">
+                              <ProgressBar value={p.percent} label={`Прогресс по курсу «${entry.course.title}»`} />
+                              <Eyebrow color="var(--abyss)">{p.percent}%</Eyebrow>
+                            </span>
+                          </Link>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </Card>
+            </section>
+
+            <section aria-labelledby="grades-title">
+              <div className="dash__heading" id="grades-title">
+                <SectionTitle>Последние оценки</SectionTitle>
+              </div>
+              <Card>
+                {recentGrades.length === 0 ? (
+                  <p className="dash__muted">Оценок пока нет.</p>
+                ) : (
+                  <ul className="grades">
+                    {recentGrades.map((grade, index) => (
+                      <li key={`${grade.title}-${index}`} className="grades__item">
+                        <div className="grades__head">
+                          <span className="grades__title">{grade.title}</span>
+                          <Tag tone={gradeTone(grade.status)}>
+                            {grade.score !== null && grade.score !== undefined && grade.max
+                              ? `${grade.score} / ${grade.max}`
+                              : '—'}
+                          </Tag>
+                        </div>
+                        <div className="grades__note">{gradeDefaultNote(grade)}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </section>
+          </div>
+        </>
+      )}
     </StudentLayout>
   )
 }

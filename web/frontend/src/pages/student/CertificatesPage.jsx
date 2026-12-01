@@ -1,27 +1,65 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import * as studentApi from '../../api/student'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import Certificate from '../../components/Certificate'
 import PageHeader from '../../components/PageHeader'
 import StudentLayout from '../../components/StudentLayout'
 import { useStudentData } from '../../context/useStudentData'
-import { getCourse } from '../../data/catalog'
-import { certificateRegistry } from '../../data/student'
-import { courseProgress, enrolledCourses } from '../../utils/learning'
 import './CertificatesPage.css'
 
-/** Сертификаты студента: список, превью выбранного, печать и ссылка на проверку. */
+/** Сертификаты студента: список из /api/student/certificates, превью, печать и ссылка на проверку. */
 export default function CertificatesPage() {
   const { data } = useStudentData()
-
-  const myCerts = certificateRegistry.filter((cert) => cert.mine)
-  const [openNumber, setOpenNumber] = useState(myCerts[0]?.number ?? null)
+  const [state, setState] = useState({ loaded: false, certs: [], error: '' })
+  const [selectedNumber, setSelectedNumber] = useState(null)
   const [copied, setCopied] = useState('')
+
+  const loadCerts = useCallback(async () => {
+    try {
+      const certs = await studentApi.getCertificates()
+      setState({ loaded: true, certs, error: '' })
+    } catch (err) {
+      setState((prev) => ({
+        loaded: true,
+        certs: prev.certs,
+        error: err instanceof Error ? err.message : 'Не удалось загрузить сертификаты',
+      }))
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    studentApi
+      .getCertificates()
+      .then((certs) => {
+        if (active) setState({ loaded: true, certs, error: '' })
+      })
+      .catch((err) => {
+        if (active) {
+          setState({
+            loaded: true,
+            certs: [],
+            error: err instanceof Error ? err.message : 'Не удалось загрузить сертификаты',
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const myCerts = state.certs
+  const openNumber = selectedNumber ?? myCerts[0]?.number ?? null
   const activeCert = myCerts.find((cert) => cert.number === openNumber) ?? null
 
-  const upcoming = enrolledCourses(data).filter(
-    (course) => !myCerts.some((cert) => cert.course === course.slug),
+  const certCourseIds = new Set(myCerts.map((cert) => cert.courseId))
+  const upcoming = (data.courses ?? []).filter(
+    (entry) =>
+      entry.enrollment?.uiStatus === 'enrolled' &&
+      entry.course?.status !== 'blocked' &&
+      !certCourseIds.has(entry.course.id),
   )
 
   const copyLink = async (cert) => {
@@ -39,7 +77,18 @@ export default function CertificatesPage() {
       <PageHeader title="Сертификаты" />
 
       <div className="certs">
-        {myCerts.length === 0 ? (
+        {!state.loaded ? (
+          <Card>
+            <span role="status">Загружаем сертификаты…</span>
+          </Card>
+        ) : state.error && myCerts.length === 0 ? (
+          <Card>
+            <p>{state.error}</p>
+            <Button kind="secondary" size="sm" onClick={loadCerts}>
+              Повторить
+            </Button>
+          </Card>
+        ) : myCerts.length === 0 ? (
           <Card>Сертификатов пока нет — они выдаются после завершения курса.</Card>
         ) : (
           <ul className="certs__list">
@@ -59,7 +108,7 @@ export default function CertificatesPage() {
                     kind="secondary"
                     size="sm"
                     aria-pressed={cert.number === openNumber}
-                    onClick={() => setOpenNumber(cert.number)}
+                    onClick={() => setSelectedNumber(cert.number)}
                   >
                     Открыть
                   </Button>
@@ -91,13 +140,13 @@ export default function CertificatesPage() {
 
         {upcoming.length > 0 && (
           <ul className="upcoming">
-            {upcoming.map((course) => {
-              const p = courseProgress(data, course.slug)
+            {upcoming.map((entry) => {
+              const p = entry.progress ?? { percent: 0 }
               return (
-                <li key={course.id} className="upcoming__item">
+                <li key={entry.course.id} className="upcoming__item">
                   <span className="upcoming__box" aria-hidden="true" />
                   <div>
-                    <div className="upcoming__title">{getCourse(course.slug).title}</div>
+                    <div className="upcoming__title">{entry.course.title}</div>
                     <div className="upcoming__sub">
                       Пройдено {p.percent}% — сертификат будет доступен после завершения курса
                     </div>

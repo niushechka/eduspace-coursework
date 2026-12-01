@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useCatalog } from '../../api/useCatalog'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import Check from '../../components/Check'
@@ -16,10 +17,8 @@ import Tabs from '../../components/Tabs'
 import Tag from '../../components/Tag'
 import { useAuth } from '../../context/useAuth'
 import { useStudentData } from '../../context/useStudentData'
-import { useCatalog } from '../../api/useCatalog'
-import { courses as mockCourses, durations, levels, sortOptions } from '../../data/catalog'
+import { durations, levels, sortOptions } from '../../utils/catalog'
 import { plural } from '../../utils/format'
-import { courseProgress, isCourseCompleted } from '../../utils/learning'
 import './CatalogPage.css'
 
 const PER_PAGE_OPTIONS = [6, 12, 24, 48]
@@ -40,7 +39,14 @@ export default function CatalogPage({ tab = 'catalog' }) {
   const { user: account } = useAuth()
   // запись и «Мои курсы» — только для студента; преподаватель видит каталог как витрину
   const user = account?.role === 'student' ? account : null
-  const { data, requestEnrollment, cancelEnrollment } = useStudentData()
+  const {
+    data,
+    loading: studentLoading,
+    error: studentError,
+    reload: reloadStudent,
+    requestEnrollment,
+    cancelEnrollment,
+  } = useStudentData()
   const { categories, courses, loading, error, reload } = useCatalog()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -49,10 +55,14 @@ export default function CatalogPage({ tab = 'catalog' }) {
   const [selectedLevels, setSelectedLevels] = useState([])
   const [selectedDurations, setSelectedDurations] = useState([])
   const [sort, setSort] = useState('popular')
-  const [confirmSlug, setConfirmSlug] = useState(null)
+  const [confirmId, setConfirmId] = useState(null)
+  const [busyId, setBusyId] = useState(null)
+  const [actionError, setActionError] = useState('')
 
-  // TODO: «Мои курсы» (записи, прогресс) читаются из моков, пока в API нет записей на курсы
-  const myCourses = mockCourses.filter((course) => data.enrollments[course.slug])
+  const myCourses = (data.courses ?? []).filter(
+    (entry) => entry.enrollment?.uiStatus === 'enrolled' || entry.enrollment?.uiStatus === 'pending',
+  )
+
   // уровни — из данных курсов (в порядке «от простого к сложному»), неизвестные из API — в конце
   const levelOptions = [
     ...levels,
@@ -116,7 +126,6 @@ export default function CatalogPage({ tab = 'catalog' }) {
   const scrollToResults = () => {
     const node = resultsRef.current
     if (!node) return
-    // если начало списка уже на экране — не дёргаем страницу
     if (node.getBoundingClientRect().top >= 0) return
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     requestAnimationFrame(() => node.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }))
@@ -163,6 +172,33 @@ export default function CatalogPage({ tab = 'catalog' }) {
     setQuery('')
   }
 
+  const handleRequest = async (courseId) => {
+    if (busyId) return
+    setActionError('')
+    setBusyId(courseId)
+    try {
+      await requestEnrollment(courseId)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Не удалось подать заявку на курс')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleCancel = async (courseId) => {
+    if (busyId) return
+    setActionError('')
+    setBusyId(courseId)
+    try {
+      await cancelEnrollment(courseId)
+      setConfirmId(null)
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Не удалось отменить запись')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const enrollmentFooter = (course) => {
     if (!user) {
       if (account) return null
@@ -172,30 +208,34 @@ export default function CatalogPage({ tab = 'catalog' }) {
         </Button>
       )
     }
-    const state = data.enrollments[course.slug]
-    if (state === 'enrolled') {
+    const enrollment = data.enrollments?.[course.id]
+    const busy = busyId === course.id
+    if (enrollment?.uiStatus === 'enrolled') {
       return (
         <div className="catalog__card-row">
           <Tag tone="blue">Вы записаны</Tag>
-          <Button kind="ghost" size="sm" to={`/courses/${course.slug}`}>
+          <Button kind="ghost" size="sm" to={`/courses/${course.id}`}>
             Учиться →
           </Button>
         </div>
       )
     }
-    if (state === 'pending') {
+    if (enrollment?.uiStatus === 'pending') {
       return (
         <div className="catalog__card-row">
           <Tag tone="flame">Заявка на рассмотрении</Tag>
-          <Button kind="ghost" size="sm" onClick={() => cancelEnrollment(course.slug)}>
+          <Button kind="ghost" size="sm" disabled={busy} onClick={() => handleCancel(course.id)}>
             Отозвать
           </Button>
         </div>
       )
     }
+    if (enrollment?.status === 'expelled') {
+      return <Tag tone="truffle">Вы исключены с курса</Tag>
+    }
     return (
-      <Button kind="secondary" size="sm" full onClick={() => requestEnrollment(course.slug)}>
-        Подать заявку
+      <Button kind="secondary" size="sm" full disabled={busy} onClick={() => handleRequest(course.id)}>
+        {busy ? 'Отправляем…' : 'Подать заявку'}
       </Button>
     )
   }
@@ -207,33 +247,42 @@ export default function CatalogPage({ tab = 'catalog' }) {
       ]
     : null
 
-  const myRows = myCourses.map((course) => {
-    const enrolled = data.enrollments[course.slug] === 'enrolled'
-    const progress = courseProgress(data, course.slug)
-    const confirming = confirmSlug === course.slug
+  const myRows = myCourses.map((entry) => {
+    const { enrollment, course, progress } = entry
+    const enrolled = enrollment?.uiStatus === 'enrolled'
+    const completed = enrollment?.status === 'completed'
+    const blocked = course.status === 'blocked'
+    const confirming = confirmId === course.id
+    const busy = busyId === course.id
+    const percent = progress?.percent ?? 0
+
     return [
       <div className="my-course" key="course">
         <div className="my-course__cover">
-          <CourseCover variant={course.cover} height={44} radius={5} />
+          <CourseCover variant={course.cover ?? course.id % 6} height={44} radius={5} />
         </div>
         <div>
           <div className="my-course__title">{course.title}</div>
-          <div className="my-course__teacher">{course.teacher}</div>
+          <div className="my-course__teacher">{course.teacher?.name ?? ''}</div>
         </div>
       </div>,
-      enrolled ? (
+      blocked ? (
+        <Tag tone="truffle" key="status">
+          Заблокирован
+        </Tag>
+      ) : enrolled ? (
         <Tag tone="blue" key="status">
-          {isCourseCompleted(data, course.slug) ? 'Завершён' : 'Обучение'}
+          {completed ? 'Завершён' : 'Обучение'}
         </Tag>
       ) : (
         <Tag tone="flame" key="status">
           Заявка на рассмотрении
         </Tag>
       ),
-      enrolled ? (
+      enrolled && !blocked ? (
         <div className="my-course__progress" key="progress">
-          <ProgressBar value={progress.percent} label={`Прогресс по курсу «${course.title}»`} />
-          <Eyebrow color="var(--abyss)">{progress.percent}%</Eyebrow>
+          <ProgressBar value={percent} label={`Прогресс по курсу «${course.title}»`} />
+          <Eyebrow color="var(--abyss)">{percent}%</Eyebrow>
         </div>
       ) : (
         <span className="catalog__dash" key="progress">
@@ -247,28 +296,30 @@ export default function CatalogPage({ tab = 'catalog' }) {
             <Button
               kind="danger"
               size="sm"
-              onClick={() => {
-                cancelEnrollment(course.slug)
-                setConfirmSlug(null)
-              }}
+              disabled={busy}
+              onClick={() => handleCancel(course.id)}
             >
               Да, отписаться
             </Button>
-            <Button kind="secondary" size="sm" onClick={() => setConfirmSlug(null)}>
+            <Button kind="secondary" size="sm" onClick={() => setConfirmId(null)}>
               Отмена
             </Button>
           </>
         ) : enrolled ? (
           <>
-            <Button kind="secondary" size="sm" to={`/courses/${course.slug}`}>
-              Учиться
-            </Button>
-            <Button kind="danger" size="sm" onClick={() => setConfirmSlug(course.slug)}>
-              Отписаться
-            </Button>
+            {!blocked && (
+              <Button kind="secondary" size="sm" to={`/courses/${course.id}`}>
+                {completed ? 'Повторить' : 'Учиться'}
+              </Button>
+            )}
+            {!completed && (
+              <Button kind="danger" size="sm" onClick={() => setConfirmId(course.id)}>
+                Отписаться
+              </Button>
+            )}
           </>
         ) : (
-          <Button kind="danger" size="sm" onClick={() => cancelEnrollment(course.slug)}>
+          <Button kind="danger" size="sm" disabled={busy} onClick={() => handleCancel(course.id)}>
             Отозвать заявку
           </Button>
         )}
@@ -285,9 +336,29 @@ export default function CatalogPage({ tab = 'catalog' }) {
 
       {tabs && <Tabs items={tabs} label="Курсы" />}
 
+      {actionError && (
+        <p className="notice notice--danger" role="alert">
+          {actionError}
+        </p>
+      )}
+
       {tab === 'my' && user ? (
         <div className="catalog__panel">
-          {myCourses.length === 0 ? (
+          {studentLoading && myCourses.length === 0 ? (
+            <Card>
+              <div className="catalog__empty-title" role="status">
+                Загружаем ваши курсы…
+              </div>
+            </Card>
+          ) : studentError && myCourses.length === 0 ? (
+            <Card>
+              <div className="catalog__empty-title">Не удалось загрузить курсы</div>
+              <p className="catalog__empty-text">{studentError}</p>
+              <Button kind="secondary" size="sm" onClick={reloadStudent}>
+                Повторить
+              </Button>
+            </Card>
+          ) : myCourses.length === 0 ? (
             <Card>
               <div className="catalog__empty-title">Вы пока не записаны на курсы</div>
               <p className="catalog__empty-text">Найдите подходящий курс в каталоге и подайте заявку.</p>

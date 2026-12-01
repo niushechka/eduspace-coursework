@@ -1,0 +1,25 @@
+.done-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 28px;
+}
+
+.done-status__confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.done-status__question {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--abyss);
+}
+
+.done-status__hint {
+  font-size: 15px;
+  color: var(--muted);
+}

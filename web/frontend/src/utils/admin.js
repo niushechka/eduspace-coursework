@@ -1,9 +1,19 @@
 // Чистые функции кабинета администратора.
 
-/** «2026-11-28» → «28.11.2026». */
+export const roleMeta = {
+  student: { label: 'Студент', tone: 'neutral' },
+  teacher: { label: 'Преподаватель', tone: 'flame' },
+  admin: { label: 'Администратор', tone: 'dark' },
+}
+
+export const roleOptions = ['student', 'teacher', 'admin']
+
+/** «2026-11-28» или ISO → «28.11.2026». */
 export function formatDate(iso) {
-  const [year, month, day] = iso.split('-')
-  return `${day}.${month}.${year}`
+  if (!iso) return '—'
+  const datePart = String(iso).slice(0, 10)
+  const [year, month, day] = datePart.split('-')
+  return year && month && day ? `${day}.${month}.${year}` : '—'
 }
 
 /** Статус пользователя для отображения и фильтра: blocked | pending | active. */

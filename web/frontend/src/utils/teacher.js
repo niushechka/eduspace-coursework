@@ -1,18 +1,29 @@
 // Чистые функции кабинета преподавателя: структура курсов, оценки, валидация.
-import { gradeSeeds } from '../data/teacherData'
 
-/** Короткий идентификатор для новых сущностей (вызывать из обработчиков, не из render). */
+export const courseStatusMeta = {
+  draft: { label: 'Черновик', tone: 'neutral' },
+  published: { label: 'Опубликован', tone: 'dark' },
+  blocked: { label: 'Заблокирован', tone: 'truffle' },
+}
+
+export const submissionStatusMeta = {
+  review: { label: 'На проверке', tone: 'flame' },
+  accepted: { label: 'Принято', tone: 'blue' },
+  rework: { label: 'На доработку', tone: 'truffle' },
+}
+
+/** Короткий идентификатор для новых несохранённых вопросов/вариантов (вызывать из обработчиков, не из render). */
 export const uid = (prefix) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`
 
 /** «Фамилия Имя Отчество» → «Фамилия Имя». */
-export const shortName = (name) => name.split(' ').slice(0, 2).join(' ')
+export const shortName = (name = '') => String(name).split(' ').slice(0, 2).join(' ')
 
 export const typeLabels = { lesson: 'Урок', test: 'Тест', homework: 'ДЗ' }
 
 /** Плоский список элементов курса с данными модуля. */
 export function courseItems(course) {
-  return course.modules.flatMap((module, moduleIndex) =>
-    module.items.map((item) => ({ ...item, moduleId: module.id, moduleIndex, moduleTitle: module.title })),
+  return (course?.modules ?? []).flatMap((module, moduleIndex) =>
+    (module.items ?? []).map((item) => ({ ...item, moduleId: module.id, moduleIndex, moduleTitle: module.title })),
   )
 }
 
@@ -20,32 +31,14 @@ export function courseItems(course) {
 export const gradableItems = (course) => courseItems(course).filter((item) => item.type !== 'lesson')
 
 /** Максимальный балл: у ДЗ задаётся явно, у теста равен числу вопросов. */
-export const itemMax = (item) => (item.type === 'homework' ? Number(item.max) || 0 : item.questions.length)
+export const itemMax = (item) =>
+  item.type === 'homework' ? Number(item.max) || 0 : (item.questions?.length ?? (Number(item.max) || 0))
 
 export function courseCounts(course) {
+  if (course?.counts) return course.counts
   const items = courseItems(course)
   const count = (type) => items.filter((item) => item.type === type).length
   return { lessons: count('lesson'), tests: count('test'), homework: count('homework') }
-}
-
-/** Начальные оценки: сиды в 10-балльной шкале пересчитываются в баллы заданий. */
-export function createInitialGrades(courses) {
-  const grades = {}
-  for (const course of courses) {
-    const items = gradableItems(course)
-    const byStudent = {}
-    for (const [studentId, values] of Object.entries(gradeSeeds[course.id] ?? {})) {
-      const row = {}
-      items.forEach((item, index) => {
-        const value = values[index]
-        if (value === null || value === undefined) return
-        row[item.id] = Math.round((value / 10) * itemMax(item))
-      })
-      byStudent[studentId] = row
-    }
-    grades[course.id] = byStudent
-  }
-  return grades
 }
 
 /** Доля набранного балла от 0 до 1 или null, если задание не сдано. */
@@ -59,9 +52,7 @@ export function scoreRatio(score, item) {
 export const gradedCount = (row, items) => items.filter((item) => scoreRatio(row?.[item.id], item) !== null).length
 
 /**
- * Средняя оценка студента только по выполненным работам, каждая нормирована к шкале 10
- * (ДЗ из 10 — как есть, тест из 3 — x/3·10). Не сданные работы в расчёт не входят
- * (null — оценок нет): срок многих заданий ещё не наступил.
+ * Средняя оценка студента только по выполненным работам, каждая нормирована к шкале 10.
  */
 export function averageScore(row, items) {
   const ratios = items.map((item) => scoreRatio(row?.[item.id], item)).filter((value) => value !== null)
@@ -84,10 +75,21 @@ export function avgStatus(avg) {
 
 export const formatScore = (value) => value.toFixed(1).replace('.', ',')
 
-/** Дата из input[type=date] → «15 декабря 2026». */
+/** Преобразует ISO-дату или YYYY-MM-DD в значение для input[type=date] (часовой пояс Москвы). */
+export function toDateInputValue(iso) {
+  if (!iso) return ''
+  const raw = String(iso).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(date)
+}
+
+/** Дата из input[type=date] или ISO → «15 декабря 2026». */
 export function formatDue(iso) {
   if (!iso) return '—'
-  const date = new Date(`${iso}T00:00:00`)
+  const raw = String(iso).trim()
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00`) : new Date(raw)
   if (Number.isNaN(date.getTime())) return '—'
   return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
 }
@@ -96,12 +98,12 @@ export function formatDue(iso) {
 
 export function validateCourseInfo(values) {
   const errors = {}
-  const title = values.title.trim()
+  const title = (values.title ?? '').trim()
   if (!title) errors.title = 'Введите название курса'
   else if (title.length < 3) errors.title = 'Название — не короче 3 символов'
   else if (title.length > 120) errors.title = 'Название — не длиннее 120 символов'
-  if (!values.category) errors.category = 'Выберите категорию'
-  const description = values.description.trim()
+  if (!values.category && !values.categoryId) errors.category = 'Выберите категорию'
+  const description = (values.description ?? '').trim()
   if (!description) errors.description = 'Добавьте описание курса'
   else if (description.length < 20) errors.description = 'Опишите курс подробнее — не короче 20 символов'
   return errors

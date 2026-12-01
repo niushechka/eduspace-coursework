@@ -1,23 +1,49 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import * as studentApi from '../api/student'
 import Button from '../components/Button'
 import Card from '../components/Card'
 import Certificate from '../components/Certificate'
 import Eyebrow from '../components/Eyebrow'
 import PageShell from '../components/PageShell'
 import Tag from '../components/Tag'
-import { certificateRegistry } from '../data/student'
 import './CertificateCheckPage.css'
 
-/** Публичная проверка сертификата по номеру (доступна и без входа). */
+/** Публичная проверка сертификата по номеру (GET /api/certificates/:number). */
 export default function CertificateCheckPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const checked = searchParams.get('number')
+  const number = checked ? checked.trim().toUpperCase() : ''
+
   const [input, setInput] = useState(checked ?? '')
   const [error, setError] = useState('')
+  const [lookup, setLookup] = useState({ key: '', cert: null, notFound: false, fetchError: '' })
 
-  const number = checked ? checked.trim().toUpperCase() : ''
-  const cert = number ? certificateRegistry.find((item) => item.number === number) : null
+  useEffect(() => {
+    if (!number) return undefined
+    let active = true
+    studentApi
+      .checkCertificate(number)
+      .then((cert) => {
+        if (active) setLookup({ key: number, cert, notFound: false, fetchError: '' })
+      })
+      .catch((err) => {
+        if (!active) return
+        if (err?.status === 404) {
+          setLookup({ key: number, cert: null, notFound: true, fetchError: '' })
+        } else {
+          setLookup({
+            key: number,
+            cert: null,
+            notFound: false,
+            fetchError: err instanceof Error ? err.message : 'Не удалось проверить сертификат',
+          })
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [number])
 
   const handleSubmit = (event) => {
     event.preventDefault()
@@ -30,12 +56,15 @@ export default function CertificateCheckPage() {
     setSearchParams({ number: value })
   }
 
+  const ready = !number || lookup.key === number
+  const cert = ready ? lookup.cert : null
+
   const facts = cert
     ? [
         ['Студент', cert.student],
         ['Преподаватель', cert.teacher],
         ['Дата выдачи', cert.date],
-        ['Итоговый балл', `${cert.score} из 100`],
+        ['Итоговый балл', cert.score !== '—' ? `${cert.score} из 100` : '—'],
       ]
     : []
 
@@ -74,7 +103,18 @@ export default function CertificateCheckPage() {
 
       {checked && (
         <section className="certcheck__result" aria-live="polite">
-          {cert ? (
+          {!ready ? (
+            <Card className="certcheck__missing">
+              <p className="certcheck__missing-text" role="status">
+                Проверяем сертификат…
+              </p>
+            </Card>
+          ) : lookup.fetchError ? (
+            <Card className="certcheck__missing">
+              <h2 className="certcheck__missing-title">Ошибка проверки</h2>
+              <p className="certcheck__missing-text">{lookup.fetchError}</p>
+            </Card>
+          ) : cert ? (
             <div className="certcheck__found">
               <Certificate cert={cert} />
               <div>

@@ -18,22 +18,21 @@ const NEW = 'new'
 function CategoryForm({ category, categories, onSave, onCancel }) {
   const isNew = !category
   const [name, setName] = useState(category?.name ?? '')
-  const [slug, setSlug] = useState(category?.slug ?? '')
-  const [slugTouched, setSlugTouched] = useState(!isNew)
   const [description, setDescription] = useState(category?.description ?? '')
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
 
   const others = categories.filter((item) => item.id !== category?.id)
+  const previewSlug = slugify(name) || category?.slug || ''
 
   const handleName = (event) => {
-    const value = event.target.value
-    setName(value)
-    if (!slugTouched) setSlug(slugify(value))
-    if (errors.name) setErrors((prev) => ({ ...prev, name: '' }))
+    setName(event.target.value)
+    if (errors.name || errors.form) setErrors((prev) => ({ ...prev, name: '', form: '' }))
   }
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    if (saving) return
     const trimmed = name.trim().replace(/\s+/g, ' ')
     const nextErrors = {
       name: !trimmed
@@ -43,18 +42,24 @@ function CategoryForm({ category, categories, onSave, onCancel }) {
           : others.some((item) => item.name.toLowerCase() === trimmed.toLowerCase())
             ? 'Категория с таким названием уже есть'
             : '',
-      slug: !slug
-        ? 'Введите адрес категории'
-        : !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)
-          ? 'Только строчная латиница, цифры и дефисы'
-          : others.some((item) => item.slug === slug)
-            ? 'Такой адрес уже занят'
-            : '',
       description: description.length > 200 ? 'Не больше 200 символов' : '',
     }
     setErrors(nextErrors)
     if (Object.values(nextErrors).some(Boolean)) return
-    onSave({ name: trimmed, slug, description: description.trim() })
+
+    setSaving(true)
+    try {
+      await onSave({ name: trimmed, description: description.trim() })
+    } catch (err) {
+      const fields = err?.fields ?? {}
+      setErrors({
+        name: fields.name ?? '',
+        description: fields.description ?? '',
+        form: !fields.name && !fields.description ? err?.message ?? 'Не удалось сохранить категорию' : '',
+      })
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -70,15 +75,9 @@ function CategoryForm({ category, categories, onSave, onCancel }) {
         />
         <Field
           label="Адрес в каталоге"
-          value={slug}
-          placeholder="finance"
-          hint="Латиница и дефисы"
-          error={errors.slug}
-          onChange={(event) => {
-            setSlug(event.target.value.toLowerCase())
-            setSlugTouched(true)
-            if (errors.slug) setErrors((prev) => ({ ...prev, slug: '' }))
-          }}
+          value={previewSlug}
+          readOnly
+          hint="Формируется автоматически из названия"
         />
         <Field
           label="Описание"
@@ -88,13 +87,21 @@ function CategoryForm({ category, categories, onSave, onCancel }) {
           placeholder="Пара предложений для страницы категории"
           hint={`${description.length} из 200`}
           error={errors.description}
-          onChange={(event) => setDescription(event.target.value)}
+          onChange={(event) => {
+            setDescription(event.target.value)
+            if (errors.description || errors.form) setErrors((prev) => ({ ...prev, description: '', form: '' }))
+          }}
         />
+        {errors.form && (
+          <p className="admin-flash admin-flash--error" role="alert">
+            {errors.form}
+          </p>
+        )}
         <div className="admin-form__actions">
-          <Button kind="dark" type="submit">
-            {isNew ? 'Создать' : 'Сохранить'}
+          <Button kind="dark" type="submit" disabled={saving}>
+            {saving ? 'Сохраняем…' : isNew ? 'Создать' : 'Сохранить'}
           </Button>
-          <Button kind="secondary" onClick={onCancel}>
+          <Button kind="secondary" onClick={onCancel} disabled={saving}>
             Отмена
           </Button>
         </div>
@@ -104,29 +111,35 @@ function CategoryForm({ category, categories, onSave, onCancel }) {
 }
 
 export default function CategoriesPage() {
-  const { categories, courses, addCategory, updateCategory, deleteCategory } = useAdminData()
+  const {
+    categories,
+    courses,
+    loading,
+    error,
+    reloadCategories,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+  } = useAdminData()
   const [selectedId, setSelectedId] = useState(NEW)
   const [flash, setFlash] = useState(null)
-  // счётчик нужен, чтобы после сохранения пересоздать форму с чистым состоянием
+  const [busyId, setBusyId] = useState(null)
   const [formKey, setFormKey] = useState(0)
 
-  const countOf = (id) => courses.filter((item) => item.categoryId === id).length
+  const countOf = (item) => item.coursesCount ?? courses.filter((c) => c.categoryId === item.id).length
   const selected = categories.find((item) => item.id === selectedId) ?? null
-  const emptyOnes = categories.filter((item) => countOf(item.id) === 0)
+  const emptyOnes = categories.filter((item) => countOf(item) === 0)
 
-  const say = (text, error = false) => setFlash({ text, error })
+  const say = (text, isError = false) => setFlash({ text, error: isError })
 
-  const handleSave = (values) => {
+  const handleSave = async (values) => {
     if (selected) {
-      // TODO: PATCH /admin/categories/:id
-      updateCategory(selected.id, values)
+      await updateCategory(selected.id, values)
       say(`Категория «${values.name}» сохранена.`)
     } else {
-      // TODO: POST /admin/categories
-      const id = `cat-${values.slug}`
-      addCategory({ id, ...values })
-      setSelectedId(id)
-      say(`Категория «${values.name}» создана.`)
+      const created = await addCategory(values)
+      setSelectedId(created.id)
+      say(`Категория «${created.name}» создана.`)
     }
     setFormKey((value) => value + 1)
   }
@@ -137,8 +150,8 @@ export default function CategoriesPage() {
     setFlash(null)
   }
 
-  const handleDelete = (category) => {
-    const count = countOf(category.id)
+  const handleDelete = async (category) => {
+    const count = countOf(category)
     if (count > 0) {
       say(
         `Нельзя удалить «${category.name}»: в категории ${pluralize(count, 'курс', 'курса', 'курсов')}. Сначала перенесите курсы в другую категорию.`,
@@ -146,9 +159,17 @@ export default function CategoriesPage() {
       )
       return
     }
-    deleteCategory(category.id)
-    if (selectedId === category.id) startNew()
-    say(`Категория «${category.name}» удалена.`)
+    if (busyId) return
+    setBusyId(category.id)
+    try {
+      await deleteCategory(category.id)
+      if (selectedId === category.id) startNew()
+      say(`Категория «${category.name}» удалена.`)
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'Не удалось удалить категорию', true)
+    } finally {
+      setBusyId(null)
+    }
   }
 
   const note = emptyOnes.length
@@ -175,7 +196,18 @@ export default function CategoriesPage() {
       <div className="admin-grid admin-grid--wide">
         <div>
           <SectionTitle right={<Eyebrow>{categories.length} шт.</Eyebrow>}>Категории</SectionTitle>
-          {categories.length === 0 ? (
+          {error && categories.length === 0 ? (
+            <Card className="admin-empty" role="alert">
+              Не удалось загрузить категории: {error}{' '}
+              <Button kind="secondary" size="sm" onClick={reloadCategories}>
+                Повторить
+              </Button>
+            </Card>
+          ) : loading && categories.length === 0 ? (
+            <Card className="admin-empty" role="status">
+              Загружаем категории…
+            </Card>
+          ) : categories.length === 0 ? (
             <Card className="admin-empty">Категорий пока нет — создайте первую.</Card>
           ) : (
             <Card pad={0}>
@@ -187,7 +219,7 @@ export default function CategoriesPage() {
               </div>
               <ul className="alist" aria-label="Категории курсов">
                 {categories.map((item) => {
-                  const count = countOf(item.id)
+                  const count = countOf(item)
                   return (
                     <li key={item.id} className="alist__item">
                       <div className={item.id === selectedId ? 'alist__row cats__cols alist__row--selected' : 'alist__row cats__cols'}>
@@ -227,6 +259,7 @@ export default function CategoriesPage() {
                             <ConfirmAction
                               label="Удалить"
                               question="Удалить?"
+                              disabled={busyId === item.id}
                               ariaLabel={`Удалить категорию «${item.name}»`}
                               onConfirm={() => handleDelete(item)}
                             />

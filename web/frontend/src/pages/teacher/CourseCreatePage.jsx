@@ -1,4 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom'
+import { useCatalog } from '../../api/useCatalog'
 import Card from '../../components/Card'
 import PageHeader from '../../components/PageHeader'
 import TeacherLayout from '../../components/TeacherLayout'
@@ -9,11 +10,11 @@ import './CoursesPage.css'
 export default function CourseCreatePage() {
   const navigate = useNavigate()
   const { createCourse } = useTeacherData()
+  const { categoryItems } = useCatalog()
 
-  const handleSubmit = (values) => {
-    // TODO: POST /courses, когда появится бэкенд
-    const id = createCourse(values)
-    navigate(`/teacher/courses/${id}`)
+  const handleSubmit = async (values) => {
+    const created = await createCourse(values)
+    navigate(`/teacher/courses/${created.id}`)
   }
 
   return (
@@ -27,7 +28,8 @@ export default function CourseCreatePage() {
       />
       <Card pad={24} className="create-card">
         <CourseInfoForm
-          initial={{ title: '', category: 'Дизайн', description: '' }}
+          initial={{ title: '', categoryId: categoryItems[0]?.id ?? '', category: categoryItems[0]?.name ?? '', description: '' }}
+          categories={categoryItems}
           submitLabel="Создать курс"
           onSubmit={handleSubmit}
           onCancel={() => navigate('/teacher/courses')}

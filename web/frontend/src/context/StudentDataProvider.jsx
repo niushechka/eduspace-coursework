@@ -1,81 +1,212 @@
-import { useMemo, useReducer } from 'react'
-import { createInitialStudentData, initialNotifications } from '../data/student'
-import { itemKey } from '../utils/learning'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import * as studentApi from '../api/student'
 import { StudentDataContext } from './StudentDataContext'
+import { useAuth } from './useAuth'
 
-// Состояние обучения хранится в памяти. TODO: заменить на API, когда появится бэкенд.
-function reducer(state, action) {
-  switch (action.type) {
-    case 'request-enrollment':
-      return { ...state, enrollments: { ...state.enrollments, [action.slug]: 'pending' } }
+const EMPTY_DATA = {
+  dashboard: {
+    stats: { activeCourses: 0, weeklyLessons: 0, pendingHomework: 0, certificates: 0 },
+    courses: [],
+    deadlines: [],
+    recentGrades: [],
+  },
+  courses: [],
+  courseDetails: {},
+  enrollments: {},
+  notifications: [],
+  unreadNotifications: 0,
+}
 
-    case 'cancel-enrollment': {
-      const enrollments = { ...state.enrollments }
-      delete enrollments[action.slug]
-      return { ...state, enrollments }
+async function fetchAllStudentData() {
+  const [dashboard, courses, notificationsRes] = await Promise.all([
+    studentApi.getDashboard(),
+    studentApi.getCourses(),
+    studentApi.getNotifications(30),
+  ])
+
+  const enrollments = {}
+  for (const item of courses) {
+    if (item.course?.id) {
+      enrollments[item.course.id] = item.enrollment
     }
+  }
 
-    case 'mark-lesson-done': {
-      const key = itemKey(action.slug, action.lessonId)
-      if (state.done[key]) return state
-      return {
-        ...state,
-        done: { ...state.done, [key]: true },
-        weeklyLessons: state.weeklyLessons + 1,
+  // Подгружаем структуры активных курсов для мгновенного поиска по кабинету и переходов.
+  const activeIds = courses
+    .filter((item) => item.enrollment?.uiStatus === 'enrolled' && item.course?.status !== 'blocked')
+    .map((item) => item.course.id)
+
+  const detailsEntries = await Promise.all(
+    activeIds.map(async (id) => {
+      try {
+        const detail = await studentApi.getCourse(id)
+        return [id, detail]
+      } catch {
+        return null
       }
-    }
+    }),
+  )
 
-    case 'finish-attempt': {
-      const key = itemKey(action.slug, action.testId)
-      const list = state.attempts[key] ?? []
-      return {
-        ...state,
-        attempts: { ...state.attempts, [key]: [...list, action.attempt] },
-        done: action.attempt.passed ? { ...state.done, [key]: true } : state.done,
-      }
-    }
-
-    case 'submit-homework': {
-      const key = itemKey(action.slug, action.hwId)
-      const list = (state.submissions[key] ?? []).map((item) =>
-        item.status === 'review' ? { ...item, status: 'replaced' } : item,
-      )
-      return {
-        ...state,
-        submissions: { ...state.submissions, [key]: [...list, action.submission] },
-      }
-    }
-
-    case 'read-notifications':
-      return {
-        ...state,
-        notifications: state.notifications.map((item) => ({ ...item, read: true })),
-      }
-
-    default:
-      return state
+  return {
+    dashboard,
+    courses,
+    courseDetails: Object.fromEntries(detailsEntries.filter(Boolean)),
+    enrollments,
+    notifications: notificationsRes.items,
+    unreadNotifications: notificationsRes.unread,
   }
 }
 
 export default function StudentDataProvider({ children }) {
-  const [data, dispatch] = useReducer(reducer, undefined, () => ({
-    ...createInitialStudentData(),
-    notifications: initialNotifications,
-  }))
+  const { user } = useAuth()
+  const studentKey = user?.role === 'student' ? user.id : null
+
+  const [state, setState] = useState({ key: null, data: EMPTY_DATA, error: '' })
+
+  const reload = useCallback(async () => {
+    if (!studentKey) return null
+    try {
+      const data = await fetchAllStudentData()
+      setState({ key: studentKey, data, error: '' })
+      return data
+    } catch (error) {
+      setState((prev) => ({
+        key: studentKey,
+        data: prev.key === studentKey ? prev.data : EMPTY_DATA,
+        error: error.message || 'Не удалось загрузить данные кабинета',
+      }))
+      return null
+    }
+  }, [studentKey])
+
+  useEffect(() => {
+    if (!studentKey) return undefined
+    let active = true
+    fetchAllStudentData()
+      .then((data) => {
+        if (active) setState({ key: studentKey, data, error: '' })
+      })
+      .catch((error) => {
+        if (active) {
+          setState((prev) => ({
+            key: studentKey,
+            data: prev.key === studentKey ? prev.data : EMPTY_DATA,
+            error: error.message || 'Не удалось загрузить данные кабинета',
+          }))
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [studentKey])
+
+  const ready = !studentKey || state.key === studentKey
+  const data = studentKey && state.key === studentKey ? state.data : EMPTY_DATA
+  const loading = Boolean(studentKey) && !ready
+  const error = ready ? state.error : ''
+
+  const loadCourseDetail = useCallback(
+    async (courseId, { force = false } = {}) => {
+      if (!studentKey) return null
+      const id = Number(courseId)
+      if (!force && data.courseDetails[id]) return data.courseDetails[id]
+      const detail = await studentApi.getCourse(id)
+      setState((prev) => {
+        if (prev.key !== studentKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courseDetails: { ...prev.data.courseDetails, [id]: detail },
+          },
+        }
+      })
+      return detail
+    },
+    [studentKey, data.courseDetails],
+  )
+
+  const requestEnrollment = useCallback(
+    async (courseId) => {
+      const enrollment = await studentApi.requestEnrollment(courseId)
+      await reload()
+      return enrollment
+    },
+    [reload],
+  )
+
+  const cancelEnrollment = useCallback(
+    async (courseId) => {
+      const enrollment = await studentApi.cancelEnrollment(courseId)
+      await reload()
+      return enrollment
+    },
+    [reload],
+  )
+
+  const markLessonDone = useCallback(
+    async (lessonId) => {
+      const res = await studentApi.markLessonDone(lessonId)
+      await reload()
+      return res
+    },
+    [reload],
+  )
+
+  const unmarkLessonDone = useCallback(
+    async (lessonId) => {
+      const res = await studentApi.unmarkLessonDone(lessonId)
+      await reload()
+      return res
+    },
+    [reload],
+  )
+
+  const readNotifications = useCallback(async () => {
+    if (!studentKey) return
+    setState((prev) => {
+      if (prev.key !== studentKey) return prev
+      return {
+        ...prev,
+        data: {
+          ...prev.data,
+          notifications: prev.data.notifications.map((item) => ({ ...item, read: true })),
+          unreadNotifications: 0,
+        },
+      }
+    })
+    try {
+      await studentApi.readAllNotifications()
+    } catch {
+      // если запрос не удался, следующее обновление подтянет серверное состояние
+    }
+  }, [studentKey])
 
   const value = useMemo(
     () => ({
       data,
-      requestEnrollment: (slug) => dispatch({ type: 'request-enrollment', slug }),
-      cancelEnrollment: (slug) => dispatch({ type: 'cancel-enrollment', slug }),
-      markLessonDone: (slug, lessonId) => dispatch({ type: 'mark-lesson-done', slug, lessonId }),
-      finishAttempt: (slug, testId, attempt) =>
-        dispatch({ type: 'finish-attempt', slug, testId, attempt }),
-      readNotifications: () => dispatch({ type: 'read-notifications' }),
-      submitHomework: (slug, hwId, submission) =>
-        dispatch({ type: 'submit-homework', slug, hwId, submission }),
+      loading,
+      error,
+      reload,
+      loadCourseDetail,
+      requestEnrollment,
+      cancelEnrollment,
+      markLessonDone,
+      unmarkLessonDone,
+      readNotifications,
     }),
-    [data],
+    [
+      data,
+      loading,
+      error,
+      reload,
+      loadCourseDetail,
+      requestEnrollment,
+      cancelEnrollment,
+      markLessonDone,
+      unmarkLessonDone,
+      readNotifications,
+    ],
   )
 
   return <StudentDataContext.Provider value={value}>{children}</StudentDataContext.Provider>

@@ -15,10 +15,10 @@ datasource db {
 // ------------------------------------------------------------------ Перечисления
 
 enum EnrollmentStatus {
-  pending   // заявка подана, ждёт одобрения преподавателя
-  active    // студент записан на курс
-  rejected  // заявка отклонена
-  expelled  // исключён преподавателем
+  pending // заявка подана, ждёт одобрения преподавателя
+  active // студент записан на курс
+  rejected // заявка отклонена
+  expelled // исключён преподавателем
   cancelled // студент отписался
   completed // курс пройден
 
@@ -26,18 +26,35 @@ enum EnrollmentStatus {
 }
 
 enum SubmissionStatus {
-  submitted      // сдано, ждёт проверки
-  graded         // проверено, оценка выставлена
-  needs_revision // возвращено на доработку
+  submitted // сдано, ждёт проверки (в UI — «На проверке», review)
+  graded // проверено, оценка выставлена (в UI — «Принято», accepted)
+  needs_revision // возвращено на доработку (в UI — «На доработку», rework)
+  replaced // заменена новой попыткой, пока не была проверена (в UI — «Заменена новой»)
 
   @@map("submission_status")
 }
 
 enum QuestionType {
-  single   // один правильный ответ
+  single // один правильный ответ
   multiple // несколько правильных ответов
 
   @@map("question_type")
+}
+
+enum CourseStatus {
+  draft // черновик: виден только преподавателю
+  published // опубликован: виден в каталоге
+
+  @@map("course_status")
+}
+
+// Типы нарушений при прохождении теста (как в UI: переключение вкладки, потеря фокуса, попытка копирования).
+enum ViolationType {
+  tab_hidden // переключение вкладки / сворачивание окна (недействительная попытка)
+  window_blur // потеря фокуса окна (недействительная попытка)
+  copy_attempt // попытка копирования (только предупреждение)
+
+  @@map("violation_type")
 }
 
 enum AttemptStatus {
@@ -79,6 +96,8 @@ model User {
   enrollments    Enrollment[]
   submissions    Submission[]
   testAttempts   TestAttempt[]
+  notifications  Notification[]
+  attachments    Attachment[]
 
   // ДОПОЛНЕНИЕ К ДИАГРАММЕ (см. миграцию auth_extras)
   teacherApproved Boolean        @default(false) @map("teacher_approved")
@@ -112,9 +131,20 @@ model Course {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  // ДОПОЛНЕНИЕ К ДИАГРАММЕ (миграция app_data): поля каталога и админки из UI
+  slug            String?      @unique @db.VarChar(100)
+  status          CourseStatus @default(published)
+  level           String       @default("Начальный") @db.VarChar(20) // Начальный | Средний | Продвинутый
+  durationHours   Int          @default(0) @map("duration_hours")
+  cover           Int          @default(0) // индекс обложки в каталоге
+  blockReason     String?      @map("block_reason") @db.Text
+  complaintsCount Int          @default(0) @map("complaints_count")
+  complaintNote   String?      @map("complaint_note") @db.Text
+
   category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   teacher  User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
 
+  modules     CourseModule[]
   lessons     Lesson[]
   enrollments Enrollment[]
   homeworks   Homework[]
@@ -125,20 +155,44 @@ model Course {
   @@map("courses")
 }
 
-model Lesson {
+// ДОПОЛНЕНИЕ К ДИАГРАММЕ: модуль (раздел) программы курса. Уроки, ДЗ и тесты ссылаются на модуль,
+// порядок элементов внутри модуля — общий order_index (урок, урок, ДЗ, тест…).
+model CourseModule {
   id         Int      @id @default(autoincrement())
   courseId   Int      @map("course_id")
   title      String   @db.VarChar(200)
-  content    String?  @db.Text
   orderIndex Int      @default(0) @map("order_index")
-  isBlocked  Boolean  @default(false) @map("is_blocked")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course    Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons   Lesson[]
+  homeworks Homework[]
+  tests     Test[]
+
+  @@index([courseId, orderIndex])
+  @@map("course_modules")
+}
+
+model Lesson {
+  id          Int      @id @default(autoincrement())
+  courseId    Int      @map("course_id")
+  moduleId    Int?     @map("module_id")
+  title       String   @db.VarChar(200)
+  content     String?  @db.Text // текст урока (простая разметка: абзацы, блоки ``` для кода)
+  durationMin Int      @default(15) @map("duration_min")
+  videoUrl    String?  @map("video_url") @db.VarChar(500)
+  orderIndex  Int      @default(0) @map("order_index")
+  isBlocked   Boolean  @default(false) @map("is_blocked")
+  blockReason String?  @map("block_reason") @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  module   CourseModule?    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   progress LessonProgress[]
 
   @@index([courseId, orderIndex])
+  @@index([moduleId])
   @@map("lessons")
 }
 
@@ -183,6 +237,7 @@ model Certificate {
   enrollmentId Int      @unique @map("enrollment_id")
   number       String   @unique @db.VarChar(50)
   issuedAt     DateTime @default(now()) @map("issued_at") @db.Timestamptz(6)
+  score        Int? // итоговый балл за курс (0–100)
 
   enrollment Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
 
@@ -192,20 +247,26 @@ model Certificate {
 // ------------------------------------------------------------------ Домашние задания
 
 model Homework {
-  id          Int       @id @default(autoincrement())
-  courseId    Int       @map("course_id")
-  title       String    @db.VarChar(200)
-  description String?   @db.Text
-  deadline    DateTime? @db.Timestamptz(6)
-  maxScore    Int       @default(100) @map("max_score")
-  orderIndex  Int       @default(0) @map("order_index")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id           Int       @id @default(autoincrement())
+  courseId     Int       @map("course_id")
+  moduleId     Int?      @map("module_id")
+  title        String    @db.VarChar(200)
+  description  String?   @db.Text
+  deadline     DateTime? @db.Timestamptz(6)
+  maxScore     Int       @default(100) @map("max_score")
+  orderIndex   Int       @default(0) @map("order_index")
+  requirements String[]  @default([]) // список требований к работе (отдельные пункты)
+  accept       String[]  @default([]) // допустимые расширения сдаваемых файлов (пусто — общий список)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course      Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  module      CourseModule? @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   submissions Submission[]
+  attachments Attachment[]
 
   @@index([courseId, orderIndex])
+  @@index([moduleId])
   @@map("homeworks")
 }
 
@@ -214,16 +275,19 @@ model Submission {
   homeworkId     Int              @map("homework_id")
   studentId      Int              @map("student_id")
   content        String?          @db.Text
-  filePath       String?          @map("file_path") @db.VarChar(500)
+  filePath       String?          @map("file_path") @db.VarChar(500) // не используется: файлы лежат в attachments
+  attempt        Int              @default(1) // номер попытки сдачи (1, 2, …)
   status         SubmissionStatus @default(submitted)
   grade          Int?
   teacherComment String?          @map("teacher_comment") @db.Text
   submittedAt    DateTime         @default(now()) @map("submitted_at") @db.Timestamptz(6)
   gradedAt       DateTime?        @map("graded_at") @db.Timestamptz(6)
 
-  homework Homework @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
-  student  User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  homework    Homework     @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  student     User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
 
+  @@unique([homeworkId, studentId, attempt])
   @@index([homeworkId])
   @@index([studentId])
   @@map("submissions")
@@ -232,22 +296,26 @@ model Submission {
 // ------------------------------------------------------------------ Тесты
 
 model Test {
-  id           Int      @id @default(autoincrement())
-  courseId     Int      @map("course_id")
-  title        String   @db.VarChar(200)
-  description  String?  @db.Text
-  timeLimitMin Int?     @map("time_limit_min") // null — без ограничения времени
-  maxAttempts  Int      @default(1) @map("max_attempts")
-  passingScore Int      @default(60) @map("passing_score") // порог в процентах
-  orderIndex   Int      @default(0) @map("order_index")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               Int      @id @default(autoincrement())
+  courseId         Int      @map("course_id")
+  moduleId         Int?     @map("module_id")
+  title            String   @db.VarChar(200)
+  description      String?  @db.Text
+  timeLimitMin     Int?     @map("time_limit_min") // null — без ограничения времени
+  maxAttempts      Int      @default(1) @map("max_attempts")
+  passingScore     Int      @default(60) @map("passing_score") // порог в процентах
+  orderIndex       Int      @default(0) @map("order_index")
+  showExplanations Boolean  @default(true) @map("show_explanations") // показывать пояснения после зачтённой попытки
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   course    Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  module    CourseModule? @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   questions Question[]
   attempts  TestAttempt[]
 
   @@index([courseId, orderIndex])
+  @@index([moduleId])
   @@map("tests")
 }
 
@@ -258,6 +326,7 @@ model Question {
   questionType QuestionType @default(single) @map("question_type")
   points       Int          @default(1)
   orderIndex   Int          @default(0) @map("order_index")
+  explanation  String?      @db.Text // пояснение к верному ответу (видно после зачтённой попытки)
 
   test    Test            @relation(fields: [testId], references: [id], onDelete: Cascade)
   options AnswerOption[]
@@ -288,12 +357,21 @@ model TestAttempt {
   attemptNumber Int           @map("attempt_number")
   startedAt     DateTime      @default(now()) @map("started_at") @db.Timestamptz(6)
   finishedAt    DateTime?     @map("finished_at") @db.Timestamptz(6)
-  score         Int?
+  score         Int? // результат в процентах (0–100)
   status        AttemptStatus @default(in_progress)
 
-  test    Test            @relation(fields: [testId], references: [id], onDelete: Cascade)
-  student User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  answers AttemptAnswer[]
+  // ДОПОЛНЕНИЕ К ДИАГРАММЕ (миграция app_data)
+  passed        Boolean @default(false)
+  correctCount  Int?    @map("correct_count") // верных вопросов
+  totalCount    Int?    @map("total_count") // всего вопросов на момент попытки
+  invalid       Boolean @default(false) // нарушение правил: попытка не засчитывается
+  invalidReason String? @map("invalid_reason") @db.VarChar(255)
+  questionTimes Json?   @map("question_times") // { "<questionId>": секунды }
+
+  test       Test            @relation(fields: [testId], references: [id], onDelete: Cascade)
+  student    User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers    AttemptAnswer[]
+  violations TestViolation[]
 
   @@unique([testId, studentId, attemptNumber])
   @@index([studentId])
@@ -320,17 +398,17 @@ model AttemptAnswer {
 
 // Refresh-токены (хранится только HMAC-хэш). Цепочка ротации объединена family_id = «сессия».
 model RefreshToken {
-  id          Int       @id @default(autoincrement())
-  userId      Int       @map("user_id")
-  familyId    String    @map("family_id") @db.Uuid
-  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
-  remember    Boolean   @default(false)
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
-  replacedBy  Int?      @map("replaced_by")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  userAgent   String?   @map("user_agent") @db.VarChar(255)
-  ip          String?   @db.VarChar(64)
+  id         Int       @id @default(autoincrement())
+  userId     Int       @map("user_id")
+  familyId   String    @map("family_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.VarChar(64)
+  remember   Boolean   @default(false)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  replacedBy Int?      @map("replaced_by")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -347,4 +425,63 @@ model LoginAttempt {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("login_attempts")
+}
+
+// ------------------------------------------------------------------ ДОПОЛНЕНИЕ К ДИАГРАММЕ: данные приложения
+
+// Нарушения при прохождении теста (контроль честности).
+model TestViolation {
+  id              Int           @id @default(autoincrement())
+  attemptId       Int           @map("attempt_id")
+  type            ViolationType
+  at              DateTime      @db.Timestamptz(6)
+  durationAwayMs  Int?          @map("duration_away_ms")
+  atQuestionIndex Int?          @map("at_question_index")
+  invalid         Boolean       @default(false) // нарушение делает попытку недействительной
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  attempt TestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, at, type])
+  @@index([attemptId])
+  @@map("test_violations")
+}
+
+// Файлы: материалы к ДЗ (submission_id = null, загружает преподаватель) и файлы сдачи студента.
+// Содержимое хранится в БД (bytea): диск на Render эфемерный.
+model Attachment {
+  id           Int      @id @default(autoincrement())
+  homeworkId   Int      @map("homework_id")
+  submissionId Int?     @map("submission_id")
+  uploadedById Int      @map("uploaded_by_id")
+  name         String   @db.VarChar(255)
+  size         Int
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  data         Bytes
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  homework   Homework    @relation(fields: [homeworkId], references: [id], onDelete: Cascade)
+  submission Submission? @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  uploadedBy User        @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([homeworkId])
+  @@index([submissionId])
+  @@map("attachments")
+}
+
+// Уведомления пользователя (студент, преподаватель, админ).
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  kind      String    @default("info") @db.VarChar(30) // info | grade | test | deadline | submission | enrollment | violation
+  title     String    @db.VarChar(255)
+  body      String?   @db.Text
+  link      String?   @db.VarChar(255)
+  readAt    DateTime? @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
 }

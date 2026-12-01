@@ -26,6 +26,7 @@ import CourseCreatePage from './pages/teacher/CourseCreatePage'
 import CoursesPage from './pages/teacher/CoursesPage'
 import GradebookPage from './pages/teacher/GradebookPage'
 import ReviewPage from './pages/teacher/ReviewPage'
+import StudentPage from './pages/teacher/StudentPage'
 import StudentsPage from './pages/teacher/StudentsPage'
 
 const guard = (element) => <ProtectedRoute role="student">{element}</ProtectedRoute>
@@ -72,6 +73,7 @@ export default function App() {
       <Route path="/teacher/courses/:courseId" element={guardTeacher(<CourseBuilderPage />)} />
       <Route path="/teacher/review" element={guardTeacher(<ReviewPage />)} />
       <Route path="/teacher/students" element={guardTeacher(<StudentsPage />)} />
+      <Route path="/teacher/students/:studentId" element={guardTeacher(<StudentPage />)} />
       <Route path="/teacher/gradebook" element={guardTeacher(<GradebookPage />)} />
 
       {/* Кабинет администратора */}

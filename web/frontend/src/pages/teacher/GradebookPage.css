@@ -147,20 +147,7 @@
   font-weight: 700;
 }
 
-/* Успеваемость: заливка строки, ФИО и средний балл одного цвета, полоса 3px у ФИО.
-   Фон задаём и на ячейках — закреплённая колонка с ФИО должна оставаться непрозрачной. */
-.gb__table .gb__name {
-  border-left: 3px solid transparent;
-}
-
-.gb__table .gb__row--low > * {
-  background: var(--truffle-wash);
-}
-
-.gb__table .gb__row--top > * {
-  background: var(--olive-wash);
-}
-
+/* Успеваемость: цветом помечаются только ФИО и средний балл */
 .gb__row--low .gb__name,
 .gb__row--low .gb__avg {
   color: var(--truffle);
@@ -169,14 +156,6 @@
 .gb__row--top .gb__name,
 .gb__row--top .gb__avg {
   color: var(--olive);
-}
-
-.gb__table .gb__row--low .gb__name {
-  border-left-color: var(--truffle);
-}
-
-.gb__table .gb__row--top .gb__name {
-  border-left-color: var(--olive);
 }
 
 .gb__legend {

@@ -1,97 +1,231 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api } from '../api/http'
-import { initialCategories, initialCourses, initialUsers } from '../data/admin'
+import * as adminApi from '../api/admin'
+import { invalidateCatalogCache } from '../api/useCatalog'
 import { AdminDataContext } from './AdminDataContext'
 import { useAuth } from './useAuth'
 
-// Пользователи администратора читаются из API на странице «Пользователи»; здесь — число заявок преподавателей.
-// Категории, курсы и уроки хранятся в памяти. TODO: заменить на API, когда появятся эндпоинты.
+const EMPTY_DATA = {
+  users: [],
+  categories: [],
+  courses: [],
+  pendingTeachers: 0,
+  complaintCourses: 0,
+}
+
+async function fetchAllAdminData() {
+  const [pendingRes, usersRes, categories, coursesRes] = await Promise.all([
+    adminApi.getUsers({ role: 'teacher', status: 'pending', limit: 1 }),
+    adminApi.getUsers({ limit: 100 }),
+    adminApi.getCategories(),
+    adminApi.getCourses(),
+  ])
+  return {
+    users: usersRes.items,
+    categories,
+    courses: coursesRes.items,
+    pendingTeachers: pendingRes.total ?? 0,
+    complaintCourses: coursesRes.complaintCourses ?? 0,
+  }
+}
 
 const patchById = (list, id, patch) =>
   list.map((item) => (item.id === id ? { ...item, ...(typeof patch === 'function' ? patch(item) : patch) } : item))
 
 export default function AdminDataProvider({ children }) {
-  const [users] = useState(initialUsers)
-  const [categories, setCategories] = useState(initialCategories)
-  const [courses, setCourses] = useState(initialCourses)
-
-  /* ----- Пользователи ----- */
-
-  // TODO: `users` — моки, нужны только странице курсов (имена преподавателей); у курсов в API пока нет админ-эндпоинтов.
   const { user: me } = useAuth()
-  const [pendingTeachers, setPendingTeachers] = useState(0)
-  const isAdmin = me?.role === 'admin'
+  const adminKey = me?.role === 'admin' ? me.id : null
 
-  /** Число преподавателей, ожидающих одобрения (GET /api/admin/users?status=pending). */
-  const reloadPendingTeachers = useCallback(async () => {
+  const [state, setState] = useState({ key: null, data: EMPTY_DATA, error: '' })
+
+  const reload = useCallback(async () => {
+    if (!adminKey) return null
     try {
-      const data = await api.get('/api/admin/users?role=teacher&status=pending&limit=1')
-      setPendingTeachers(data.total)
-    } catch {
-      // счётчик в меню необязателен — остаётся прежнее значение
+      const data = await fetchAllAdminData()
+      setState({ key: adminKey, data, error: '' })
+      return data
+    } catch (error) {
+      setState((prev) => ({
+        key: adminKey,
+        data: prev.key === adminKey ? prev.data : EMPTY_DATA,
+        error: error.message || 'Не удалось загрузить данные администратора',
+      }))
+      return null
     }
-  }, [])
+  }, [adminKey])
 
   useEffect(() => {
-    if (!isAdmin) return undefined
+    if (!adminKey) return undefined
     let active = true
-    api
-      .get('/api/admin/users?role=teacher&status=pending&limit=1')
+    fetchAllAdminData()
       .then((data) => {
-        if (active) setPendingTeachers(data.total)
+        if (active) setState({ key: adminKey, data, error: '' })
       })
-      .catch(() => {})
+      .catch((error) => {
+        if (active) {
+          setState((prev) => ({
+            key: adminKey,
+            data: prev.key === adminKey ? prev.data : EMPTY_DATA,
+            error: error.message || 'Не удалось загрузить данные администратора',
+          }))
+        }
+      })
     return () => {
       active = false
     }
-  }, [isAdmin])
+  }, [adminKey])
+
+  const ready = !adminKey || state.key === adminKey
+  const data = adminKey && state.key === adminKey ? state.data : EMPTY_DATA
+  const loading = Boolean(adminKey) && !ready
+  const error = ready ? state.error : ''
+
+  const reloadPendingTeachers = useCallback(async () => {
+    if (!adminKey) return
+    try {
+      const [pendingRes, usersRes] = await Promise.all([
+        adminApi.getUsers({ role: 'teacher', status: 'pending', limit: 1 }),
+        adminApi.getUsers({ limit: 100 }),
+      ])
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            pendingTeachers: pendingRes.total ?? 0,
+            users: usersRes.items,
+          },
+        }
+      })
+    } catch {
+      // счётчик в меню необязателен — остаётся прежнее значение
+    }
+  }, [adminKey])
+
+  const reloadCategories = useCallback(async () => {
+    if (!adminKey) return
+    try {
+      const categories = await adminApi.getCategories()
+      setState((prev) => (prev.key === adminKey ? { ...prev, data: { ...prev.data, categories }, error: '' } : prev))
+    } catch (error) {
+      setState((prev) =>
+        prev.key === adminKey ? { ...prev, error: error.message || 'Не удалось загрузить категории' } : prev,
+      )
+    }
+  }, [adminKey])
+
+  const reloadCourses = useCallback(async () => {
+    if (!adminKey) return
+    try {
+      const coursesRes = await adminApi.getCourses()
+      setState((prev) =>
+        prev.key === adminKey
+          ? {
+              ...prev,
+              data: {
+                ...prev.data,
+                courses: coursesRes.items,
+                complaintCourses: coursesRes.complaintCourses ?? 0,
+              },
+              error: '',
+            }
+          : prev,
+      )
+    } catch (error) {
+      setState((prev) =>
+        prev.key === adminKey ? { ...prev, error: error.message || 'Не удалось загрузить курсы' } : prev,
+      )
+    }
+  }, [adminKey])
 
   /* ----- Категории ----- */
 
-  // TODO: POST /admin/categories
-  const addCategory = useCallback((category) => {
-    setCategories((prev) => [...prev, category])
-  }, [])
+  const addCategory = useCallback(
+    async (values) => {
+      const created = await adminApi.createCategory(values)
+      invalidateCatalogCache()
+      await reloadCategories()
+      return created
+    },
+    [reloadCategories],
+  )
 
-  // TODO: PATCH /admin/categories/:id
-  const updateCategory = useCallback((id, patch) => {
-    setCategories((prev) => patchById(prev, id, patch))
-  }, [])
+  const updateCategory = useCallback(
+    async (id, values) => {
+      const updated = await adminApi.updateCategory(id, values)
+      invalidateCatalogCache()
+      await reloadCategories()
+      return updated
+    },
+    [reloadCategories],
+  )
 
-  // TODO: DELETE /admin/categories/:id (сервер тоже должен запретить удаление непустой категории)
-  const deleteCategory = useCallback((id) => {
-    setCategories((prev) => prev.filter((item) => item.id !== id))
-  }, [])
+  const deleteCategory = useCallback(
+    async (id) => {
+      await adminApi.deleteCategory(id)
+      invalidateCatalogCache()
+      setState((prev) =>
+        prev.key === adminKey
+          ? { ...prev, data: { ...prev.data, categories: prev.data.categories.filter((c) => c.id !== id) } }
+          : prev,
+      )
+    },
+    [adminKey],
+  )
 
   /* ----- Курсы и уроки ----- */
 
-  // TODO: PATCH /admin/courses/:id { is_blocked, reason }
-  const setCourseBlocked = useCallback((id, isBlocked, reason = '') => {
-    setCourses((prev) => patchById(prev, id, { isBlocked, reason: isBlocked ? reason : '' }))
-  }, [])
+  const setCourseBlocked = useCallback(
+    async (id, isBlocked, reason = '') => {
+      const updated = await adminApi.updateCourse(id, { isBlocked, reason: isBlocked ? reason : '' })
+      invalidateCatalogCache()
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        const courses = patchById(prev.data.courses, id, updated)
+        const complaintCourses = courses.filter((item) => item.complaints > 0 && !item.isBlocked).length
+        return { ...prev, data: { ...prev.data, courses, complaintCourses } }
+      })
+      return updated
+    },
+    [adminKey],
+  )
 
-  // TODO: PATCH /admin/lessons/:id { is_blocked, reason }
-  const setLessonBlocked = useCallback((courseId, lessonId, isBlocked, reason = '') => {
-    setCourses((prev) =>
-      patchById(prev, courseId, (current) => ({
-        modules: current.modules.map((module) => ({
-          ...module,
-          lessons: patchById(module.lessons, lessonId, { isBlocked, reason: isBlocked ? reason : '' }),
-        })),
-      })),
-    )
-  }, [])
-
-  const complaintCourses = courses.filter((item) => item.complaints > 0 && !item.isBlocked).length
+  const setLessonBlocked = useCallback(
+    async (courseId, lessonId, isBlocked, reason = '') => {
+      await adminApi.updateLesson(lessonId, { isBlocked, reason: isBlocked ? reason : '' })
+      invalidateCatalogCache()
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courses: patchById(prev.data.courses, courseId, (current) => ({
+              modules: current.modules.map((module) => ({
+                ...module,
+                lessons: patchById(module.lessons, lessonId, { isBlocked, reason: isBlocked ? reason : '' }),
+              })),
+            })),
+          },
+        }
+      })
+    },
+    [adminKey],
+  )
 
   const value = useMemo(
     () => ({
-      users,
-      categories,
-      courses,
-      pendingTeachers,
-      complaintCourses,
+      users: data.users,
+      categories: data.categories,
+      courses: data.courses,
+      pendingTeachers: data.pendingTeachers,
+      complaintCourses: data.complaintCourses,
+      loading,
+      error,
+      reload,
       reloadPendingTeachers,
+      reloadCategories,
+      reloadCourses,
       addCategory,
       updateCategory,
       deleteCategory,
@@ -99,12 +233,13 @@ export default function AdminDataProvider({ children }) {
       setLessonBlocked,
     }),
     [
-      users,
-      categories,
-      courses,
-      pendingTeachers,
-      complaintCourses,
+      data,
+      loading,
+      error,
+      reload,
       reloadPendingTeachers,
+      reloadCategories,
+      reloadCourses,
       addCategory,
       updateCategory,
       deleteCategory,

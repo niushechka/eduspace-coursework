@@ -22,8 +22,29 @@ export function bindAuth(handlers) {
   Object.assign(auth, handlers)
 }
 
-async function rawRequest(path, { method = 'GET', body, token } = {}) {
-  const headers = { Accept: 'application/json' }
+async function parseErrorResponse(response) {
+  let data = null
+  try {
+    data = await response.json()
+  } catch {
+    // тело не JSON (например, 502 или 413 от прокси)
+  }
+  const error = data?.error
+  const fallback =
+    response.status === 413
+      ? 'Суммарный размер файлов превышает ограничение сервера.'
+      : 'Ошибка сервера. Попробуйте позже.'
+  throw new ApiError(
+    response.status,
+    error?.code ?? 'HTTP_ERROR',
+    error?.message ?? fallback,
+    error?.fields,
+    Number(response.headers.get('Retry-After')) || undefined,
+  )
+}
+
+async function rawFetch(path, { method = 'GET', body, token, accept = 'application/json' } = {}) {
+  const headers = { Accept: accept }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
@@ -39,25 +60,23 @@ async function rawRequest(path, { method = 'GET', body, token } = {}) {
     throw new ApiError(0, 'NETWORK_ERROR', 'Не удалось связаться с сервером. Проверьте соединение и повторите попытку.')
   }
 
-  if (response.status === 204) return null
+  if (!response.ok) await parseErrorResponse(response)
+  return response
+}
 
-  let data = null
+async function rawRequest(path, options = {}) {
+  const response = await rawFetch(path, options)
+  if (response.status === 204) return null
   try {
-    data = await response.json()
+    return await response.json()
   } catch {
-    // тело не JSON (например, 502 от прокси)
+    return null
   }
-  if (!response.ok) {
-    const error = data?.error
-    throw new ApiError(
-      response.status,
-      error?.code ?? 'HTTP_ERROR',
-      error?.message ?? 'Ошибка сервера. Попробуйте позже.',
-      error?.fields,
-      Number(response.headers.get('Retry-After')) || undefined,
-    )
-  }
-  return data
+}
+
+async function rawBlob(path, options = {}) {
+  const response = await rawFetch(path, { ...options, accept: '*/*' })
+  return response.blob()
 }
 
 let refreshPromise = null
@@ -94,17 +113,12 @@ export function refreshSession() {
   return refreshPromise
 }
 
-/**
- * Запрос к API. По умолчанию с Bearer-токеном; при 401 один раз обновляет токен и повторяет запрос.
- * Если обновить не удалось — вызывает onSessionLost (выход на /login).
- * `auth: false` — без токена и без повтора (вход, регистрация).
- */
-export async function request(path, options = {}) {
+async function runWithAuth(runner, path, options = {}) {
   const { auth: withAuth = true, ...rest } = options
-  if (!withAuth) return rawRequest(path, rest)
+  if (!withAuth) return runner(path, rest)
 
   try {
-    return await rawRequest(path, { ...rest, token: auth.getToken() })
+    return await runner(path, { ...rest, token: auth.getToken() })
   } catch (error) {
     if (error.status === 403 && error.code === 'ACCOUNT_BLOCKED') {
       auth.onSessionLost('blocked')
@@ -118,12 +132,26 @@ export async function request(path, options = {}) {
       throw error
     }
     try {
-      return await rawRequest(path, { ...rest, token: session.accessToken })
+      return await runner(path, { ...rest, token: session.accessToken })
     } catch (retryError) {
       if (retryError.status === 401) auth.onSessionLost('expired')
       throw retryError
     }
   }
+}
+
+/**
+ * Запрос к API. По умолчанию с Bearer-токеном; при 401 один раз обновляет токен и повторяет запрос.
+ * Если обновить не удалось — вызывает onSessionLost (выход на /login).
+ * `auth: false` — без токена и без повтора (вход, регистрация).
+ */
+export function request(path, options = {}) {
+  return runWithAuth(rawRequest, path, options)
+}
+
+/** Загрузка бинарного файла с Bearer-токеном и авто-обновлением сессии. */
+export function requestBlob(path, options = {}) {
+  return runWithAuth(rawBlob, path, options)
 }
 
 export const api = {
@@ -132,4 +160,5 @@ export const api = {
   patch: (path, body, options) => request(path, { ...options, method: 'PATCH', body }),
   put: (path, body, options) => request(path, { ...options, method: 'PUT', body }),
   delete: (path, options) => request(path, { ...options, method: 'DELETE' }),
+  blob: (path, options) => requestBlob(path, { ...options, method: 'GET' }),
 }

@@ -1,76 +1,135 @@
-// Публичный каталог (только чтение) — чтобы фронтенду было что показывать до реализации остального API.
+// Каталог курсов: категории, список с фильтрами и страница курса.
+// Читать каталог можно без входа; записанному студенту в ответ добавляются уроки, ДЗ и тесты с прогрессом.
 import { Router } from 'express'
 import { badRequest, notFound } from '../errors.js'
 import { toId } from '../validation.js'
+import { ACTIVE_ENROLLMENT, decorateForStudent, loadStructure, loadStudentState } from '../services/curriculum.js'
+import { courseInclude, LEVELS, slugify, toCourseDto } from '../services/dto.js'
 
-const teacherName = (t) => [t.firstName, t.lastName].join(' ')
-
-function toCourseDto(course) {
-  return {
-    id: course.id,
-    title: course.title,
-    description: course.description,
-    category: { id: course.category.id, name: course.category.name },
-    teacher: { id: course.teacher.id, name: teacherName(course.teacher) },
-    lessonsCount: course._count.lessons,
-    studentsCount: course._count.enrollments,
-  }
+export const DURATIONS = {
+  short: (hours) => hours <= 20,
+  medium: (hours) => hours > 20 && hours <= 40,
+  long: (hours) => hours > 40,
 }
+const SORTS = ['popular', 'title', 'hours']
 
-export function createCatalogRouter({ prisma }) {
+/** Публичная часть курса: структура без содержимого (названия модулей и элементов). */
+export const toOutline = (structure) =>
+  structure.modules.map((m) => ({
+    id: m.id,
+    number: m.number,
+    title: m.title,
+    items: m.items.map((i) => ({ type: i.type, id: i.id, title: i.title })),
+  }))
+
+export function createCatalogRouter({ prisma, authenticate }) {
   const router = Router()
+
+  // Необязательная авторизация: невалидный или отсутствующий токен = гость
+  const optionalAuth = async (req, res, next) => {
+    if (!req.get('authorization')) return next()
+    try {
+      await authenticate(req, res, () => {})
+    } catch {
+      req.user = undefined
+    }
+    next()
+  }
 
   router.get('/categories', async (_req, res) => {
     const items = await prisma.category.findMany({
       orderBy: { id: 'asc' },
-      include: { _count: { select: { courses: { where: { isBlocked: false } } } } },
+      include: { _count: { select: { courses: { where: { isBlocked: false, status: 'published' } } } } },
     })
     res.json({
-      items: items.map((c) => ({ id: c.id, name: c.name, description: c.description, coursesCount: c._count.courses })),
+      items: items.map((c) => ({
+        id: c.id,
+        name: c.name,
+        slug: slugify(c.name),
+        description: c.description,
+        coursesCount: c._count.courses,
+      })),
     })
   })
 
-  // GET /api/courses?category=<id>&q=<строка>
+  // GET /api/courses?q=&category=<id>&level=&duration=short|medium|long&sort=popular|title|hours&page=&perPage=
   router.get('/courses', async (req, res) => {
-    const where = { isBlocked: false }
-    if (req.query.category !== undefined) {
-      const categoryId = toId(req.query.category)
+    const { q, category, level, duration, sort = 'popular' } = req.query
+    const where = { isBlocked: false, status: 'published' }
+
+    if (category !== undefined) {
+      const categoryId = toId(category)
       if (!categoryId) throw badRequest('Некорректная категория')
       where.categoryId = categoryId
     }
-    if (typeof req.query.q === 'string' && req.query.q.trim()) {
-      where.title = { contains: req.query.q.trim(), mode: 'insensitive' }
+    if (level !== undefined) {
+      if (!LEVELS.includes(level)) throw badRequest('Некорректный уровень', { level: `Допустимо: ${LEVELS.join(', ')}` })
+      where.level = level
     }
-    const courses = await prisma.course.findMany({
-      where,
-      orderBy: { id: 'asc' },
-      include: {
-        category: true,
-        teacher: true,
-        _count: { select: { lessons: true, enrollments: { where: { status: { in: ['active', 'completed'] } } } } },
-      },
+    if (duration !== undefined && !DURATIONS[duration]) {
+      throw badRequest('Некорректная длительность', { duration: 'Допустимо: short, medium, long' })
+    }
+    if (!SORTS.includes(sort)) throw badRequest('Некорректная сортировка', { sort: `Допустимо: ${SORTS.join(', ')}` })
+    if (typeof q === 'string' && q.trim()) {
+      const contains = { contains: q.trim(), mode: 'insensitive' }
+      where.OR = [
+        { title: contains },
+        { description: contains },
+        { teacher: { OR: [{ firstName: contains }, { lastName: contains }] } },
+      ]
+    }
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
+    const perPage = Math.min(100, Math.max(1, Number.parseInt(req.query.perPage, 10) || 50))
+
+    // Курсов немного, поэтому фильтр по длительности и сортировка по популярности — в памяти
+    let courses = (await prisma.course.findMany({ where, orderBy: { id: 'asc' }, include: courseInclude })).map(toCourseDto)
+    if (duration) courses = courses.filter((c) => DURATIONS[duration](c.hours))
+    if (sort === 'popular') courses.sort((a, b) => b.studentsCount - a.studentsCount || a.id - b.id)
+    if (sort === 'title') courses.sort((a, b) => a.title.localeCompare(b.title, 'ru'))
+    if (sort === 'hours') courses.sort((a, b) => a.hours - b.hours || a.id - b.id)
+
+    const total = courses.length
+    res.json({
+      items: courses.slice((page - 1) * perPage, page * perPage),
+      total,
+      page,
+      perPage,
+      pages: Math.max(1, Math.ceil(total / perPage)),
     })
-    res.json({ items: courses.map(toCourseDto) })
   })
 
-  router.get('/courses/:id', async (req, res) => {
+  router.get('/courses/:id', optionalAuth, async (req, res) => {
     const id = toId(req.params.id)
     if (!id) throw notFound('Курс не найден')
     const course = await prisma.course.findFirst({
-      where: { id, isBlocked: false },
+      where: { id, isBlocked: false, status: 'published' },
       include: {
-        category: true,
-        teacher: true,
+        ...courseInclude,
         lessons: { where: { isBlocked: false }, orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, orderIndex: true } },
         tests: { orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, timeLimitMin: true, maxAttempts: true } },
         homeworks: { orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, deadline: true, maxScore: true } },
-        _count: { select: { lessons: true, enrollments: { where: { status: { in: ['active', 'completed'] } } } } },
       },
     })
     if (!course) throw notFound('Курс не найден')
-    res.json({
-      course: { ...toCourseDto(course), lessons: course.lessons, tests: course.tests, homeworks: course.homeworks },
-    })
+
+    const body = { ...toCourseDto(course), lessons: course.lessons, tests: course.tests, homeworks: course.homeworks }
+    const structure = await loadStructure(prisma, id)
+    body.modules = toOutline(structure)
+
+    // Записанному студенту — программа с прогрессом и блокировками
+    if (req.user?.role === 'student') {
+      const enrollment = await prisma.enrollment.findUnique({
+        where: { courseId_studentId: { courseId: id, studentId: req.user.id } },
+      })
+      if (enrollment) {
+        body.enrollment = { id: enrollment.id, status: enrollment.status, enrolled: ACTIVE_ENROLLMENT.includes(enrollment.status) }
+        if (body.enrollment.enrolled) {
+          const state = await loadStudentState(prisma, req.user.id, id)
+          body.student = decorateForStudent(structure, state)
+        }
+      }
+    }
+    res.json({ course: body })
   })
 
   return router

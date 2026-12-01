@@ -142,6 +142,14 @@
   margin-top: 14px;
 }
 
+.work__file-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
 .work__preview {
   margin: 12px 0 0;
   padding: 12px 14px;

@@ -48,13 +48,21 @@ export default function UserMenu({ user, links, onLogout, variant = 'dark' }) {
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <Avatar name={user.name} size={34} src={user.avatarUrl} />
+        <Avatar name={user.name} size={36} src={user.avatarUrl} />
         <span className="user-menu__text">
           <span className="user-menu__name">{user.name}</span>
           <span className="user-menu__role">{user.roleLabel}</span>
         </span>
         <span className="user-menu__caret" aria-hidden="true">
-          ▾
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" focusable="false">
+            <path
+              d="M3.5 6 8 10.5 12.5 6"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         </span>
       </button>
 

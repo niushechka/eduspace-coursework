@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useCatalog } from '../../api/useCatalog'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import PageHeader from '../../components/PageHeader'
@@ -7,9 +8,8 @@ import Tabs from '../../components/Tabs'
 import Tag from '../../components/Tag'
 import TeacherLayout from '../../components/TeacherLayout'
 import { useTeacherData } from '../../context/useTeacherData'
-import { courseStatusMeta } from '../../data/teacherData'
 import { pluralize } from '../../utils/format'
-import { courseCounts, courseItems, publishIssues } from '../../utils/teacher'
+import { courseCounts, courseItems, courseStatusMeta, publishIssues } from '../../utils/teacher'
 import CourseInfoForm from './CourseInfoForm'
 import { HomeworkEditor, LessonEditor } from './ItemEditors'
 import StructurePanel from './StructurePanel'
@@ -22,16 +22,49 @@ const tabs = [
   { key: 'info', label: 'Описание и настройки' },
 ]
 
+const itemKeyOf = (item) => item?.key ?? (item ? `${item.type}:${item.id}` : null)
+
 export default function CourseBuilderPage() {
   const { courseId } = useParams()
-  const { data, updateCourse, setCourseStatus, updateItem, deleteItem } = useTeacherData()
-  const course = data.courses.find((item) => item.id === courseId)
+  const numCourseId = /^\d+$/.test(String(courseId ?? '')) ? Number(courseId) : null
+  const {
+    data,
+    loadCourse,
+    updateCourse,
+    setCourseStatus,
+    updateItem,
+    deleteItem,
+    saveTest,
+  } = useTeacherData()
+  const { categoryItems } = useCatalog()
 
+  const [loadState, setLoadState] = useState({ id: null, error: '' })
   const [tab, setTab] = useState('structure')
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedKey, setSelectedKey] = useState(null)
   const [issues, setIssues] = useState([])
+  const [actionError, setActionError] = useState('')
+  const [statusBusy, setStatusBusy] = useState(false)
 
-  if (!course) {
+  useEffect(() => {
+    if (!numCourseId) return undefined
+    let active = true
+    loadCourse(numCourseId)
+      .then(() => {
+        if (active) setLoadState({ id: numCourseId, error: '' })
+      })
+      .catch((err) => {
+        if (active) setLoadState({ id: numCourseId, error: err?.message ?? 'Курс не найден' })
+      })
+    return () => {
+      active = false
+    }
+  }, [numCourseId, loadCourse])
+
+  const course = numCourseId ? data.courseDetails?.[numCourseId] ?? null : null
+  const summary = numCourseId ? data.courses.find((item) => item.id === numCourseId) ?? null : null
+  const loading = Boolean(numCourseId) && !course && loadState.id !== numCourseId
+
+  if (!numCourseId) {
     return (
       <TeacherLayout>
         <PageHeader title="Курс не найден" sub="Возможно, ссылка устарела." />
@@ -42,34 +75,98 @@ export default function CourseBuilderPage() {
     )
   }
 
-  const blocked = course.status === 'blocked'
-  const status = courseStatusMeta[course.status]
-  const counts = courseCounts(course)
-  const students = (data.enrollments[course.id] ?? []).filter((m) => m.status === 'active').length
-  const selected = courseItems(course).find((item) => item.id === selectedId) ?? null
+  if (loading) {
+    return (
+      <TeacherLayout>
+        <Card>
+          <span role="status">Загружаем курс…</span>
+        </Card>
+      </TeacherLayout>
+    )
+  }
 
-  const handlePublish = () => {
+  if (!course) {
+    return (
+      <TeacherLayout>
+        <PageHeader title="Курс не найден" sub={loadState.error || 'Возможно, ссылка устарела.'} />
+        <Button kind="dark" to="/teacher/courses">
+          К списку курсов
+        </Button>
+      </TeacherLayout>
+    )
+  }
+
+  const blocked = course.status === 'blocked'
+  const status = courseStatusMeta[course.status] ?? courseStatusMeta.draft
+  const counts = courseCounts(course)
+  const students = summary?.studentsCount ?? course.studentsCount ?? 0
+  const selected = courseItems(course).find((item) => itemKeyOf(item) === selectedKey) ?? null
+
+  const handlePublish = async () => {
+    if (statusBusy) return
+    setActionError('')
     const found = publishIssues(course)
     setIssues(found)
-    if (found.length === 0) setCourseStatus(course.id, 'published')
+    if (found.length > 0) return
+    setStatusBusy(true)
+    try {
+      await setCourseStatus(course.id, 'published')
+    } catch (err) {
+      if (Array.isArray(err?.fields?.issues) && err.fields.issues.length > 0) {
+        setIssues(err.fields.issues)
+      } else {
+        setActionError(err?.message ?? 'Не удалось опубликовать курс')
+      }
+    } finally {
+      setStatusBusy(false)
+    }
   }
 
-  const handleUnpublish = () => {
+  const handleUnpublish = async () => {
+    if (statusBusy) return
     setIssues([])
-    setCourseStatus(course.id, 'draft')
+    setActionError('')
+    setStatusBusy(true)
+    try {
+      await setCourseStatus(course.id, 'draft')
+    } catch (err) {
+      setActionError(err?.message ?? 'Не удалось снять курс с публикации')
+    } finally {
+      setStatusBusy(false)
+    }
   }
 
-  const editorProps = {
-    item: selected,
-    readOnly: blocked,
-    onSave: (patch) => updateItem(course.id, selected.id, patch),
-    onDelete: () => deleteItem(course.id, selected.id),
-  }
+  const editorProps = selected
+    ? {
+        item: selected,
+        readOnly: blocked,
+        onSave: (patch) => updateItem(course.id, selected.type, selected.id, patch),
+        onDelete: async () => {
+          setActionError('')
+          try {
+            await deleteItem(course.id, selected.type, selected.id)
+            setSelectedKey(null)
+          } catch (err) {
+            setActionError(err?.message ?? 'Не удалось удалить элемент')
+          }
+        },
+      }
+    : null
 
   let editor = null
-  if (selected?.type === 'lesson') editor = <LessonEditor key={selected.id} {...editorProps} />
-  else if (selected?.type === 'test') editor = <TestEditor key={selected.id} {...editorProps} />
-  else if (selected?.type === 'homework') editor = <HomeworkEditor key={selected.id} {...editorProps} />
+  if (selected?.type === 'lesson') {
+    editor = <LessonEditor key={itemKeyOf(selected)} {...editorProps} />
+  } else if (selected?.type === 'test') {
+    editor = (
+      <TestEditor
+        key={itemKeyOf(selected)}
+        {...editorProps}
+        onSave={(values) => saveTest(course.id, selected.id, selected.questions, values)}
+      />
+    )
+  } else if (selected?.type === 'homework') {
+    editor = <HomeworkEditor key={itemKeyOf(selected)} {...editorProps} />
+  }
 
   return (
     <TeacherLayout>
@@ -83,13 +180,13 @@ export default function CourseBuilderPage() {
           <>
             <Tag tone={status.tone}>{status.label}</Tag>
             {course.status === 'draft' && (
-              <Button kind="dark" onClick={handlePublish}>
-                Опубликовать
+              <Button kind="dark" disabled={statusBusy} onClick={handlePublish}>
+                {statusBusy ? 'Публикуем…' : 'Опубликовать'}
               </Button>
             )}
             {course.status === 'published' && (
-              <Button kind="secondary" onClick={handleUnpublish}>
-                Снять с публикации
+              <Button kind="secondary" disabled={statusBusy} onClick={handleUnpublish}>
+                {statusBusy ? 'Обновляем…' : 'Снять с публикации'}
               </Button>
             )}
           </>
@@ -101,6 +198,12 @@ export default function CourseBuilderPage() {
           <span className="notice__title">Курс заблокирован администратором</span>
           {course.blockedReason && <span>{course.blockedReason}</span>}
           <span>Редактирование и публикация недоступны, пока блокировка не снята.</span>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="notice notice--danger" role="alert">
+          {actionError}
         </div>
       )}
 
@@ -126,8 +229,9 @@ export default function CourseBuilderPage() {
           <div className="builder__col">
             <StructurePanel
               course={course}
-              selectedId={selected?.id ?? null}
-              onSelect={setSelectedId}
+              selectedKey={selected ? itemKeyOf(selected) : null}
+              onSelect={setSelectedKey}
+              onError={setActionError}
               readOnly={blocked}
             />
           </div>
@@ -146,12 +250,13 @@ export default function CourseBuilderPage() {
           <CourseInfoForm
             key={course.id}
             initial={course}
+            categories={categoryItems}
             submitLabel="Сохранить"
             readOnly={blocked}
             onSubmit={(values) =>
               updateCourse(course.id, {
                 title: values.title.trim(),
-                category: values.category,
+                categoryId: values.categoryId,
                 description: values.description.trim(),
               })
             }

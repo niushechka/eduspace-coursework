@@ -1,7 +1,10 @@
-// Маршруты администратора: список пользователей, одобрение преподавателей и блокировка.
+// Маршруты администратора: пользователи (одобрение преподавателей, блокировка), категории, курсы и уроки.
 import { Router } from 'express'
 import { badRequest, conflict, notFound } from '../errors.js'
 import { toId } from '../validation.js'
+import { COURSE_STATUS_LABEL, displayStatus, slugify, teacherName } from '../services/dto.js'
+import { optInt, optString, parseCourseFields } from '../services/editor.js'
+import { fullName, notify } from '../services/notifications.js'
 import { toPublicUser } from '../services/userMapper.js'
 
 const ROLE_CODES = ['student', 'teacher', 'admin']
@@ -76,6 +79,220 @@ export function createAdminRouter({ prisma, tokens, authenticate, requireRole })
     const updated = await prisma.user.update({ where: { id }, data, include: { role: true }, omit: { avatar: true } })
     if (status === 'blocked') await tokens.revokeAllForUser(id)
     res.json({ user: toPublicUser(updated, { avatar: false }) })
+  })
+
+  // ------------------------------------------------------------------ категории
+
+  const categoryDto = (c) => ({
+    id: c.id,
+    name: c.name,
+    slug: slugify(c.name),
+    description: c.description ?? '',
+    coursesCount: c._count.courses,
+  })
+
+  const categoryFields = (body, { create }) => {
+    const name = optString(body, 'name', { max: 100, label: 'Название', required: create })
+    if (name !== undefined && name.length < 2) throw badRequest('Проверьте правильность заполнения полей', { name: 'Название — не короче 2 символов' })
+    const description = optString(body, 'description', { max: 1000, label: 'Описание' })
+    return { ...(name !== undefined ? { name } : {}), ...(description !== undefined ? { description: description || null } : {}) }
+  }
+
+  const duplicate = (err) => {
+    if (err.code === 'P2002') throw conflict('Категория с таким названием уже существует', { name: 'Название должно быть уникальным' }, 'CATEGORY_EXISTS')
+    throw err
+  }
+
+  router.get('/categories', async (_req, res) => {
+    const items = await prisma.category.findMany({ orderBy: { id: 'asc' }, include: { _count: { select: { courses: true } } } })
+    res.json({ items: items.map(categoryDto) })
+  })
+
+  router.post('/categories', async (req, res) => {
+    const data = categoryFields(req.body ?? {}, { create: true })
+    const category = await prisma.category.create({ data, include: { _count: { select: { courses: true } } } }).catch(duplicate)
+    res.status(201).json({ category: categoryDto(category) })
+  })
+
+  router.patch('/categories/:id', async (req, res) => {
+    const id = toId(req.params.id)
+    if (!id || !(await prisma.category.findUnique({ where: { id } }))) throw notFound('Категория не найдена')
+    const category = await prisma.category
+      .update({ where: { id }, data: categoryFields(req.body ?? {}, { create: false }), include: { _count: { select: { courses: true } } } })
+      .catch(duplicate)
+    res.json({ category: categoryDto(category) })
+  })
+
+  router.delete('/categories/:id', async (req, res) => {
+    const id = toId(req.params.id)
+    const category = id && (await prisma.category.findUnique({ where: { id }, include: { _count: { select: { courses: true } } } }))
+    if (!category) throw notFound('Категория не найдена')
+    if (category._count.courses > 0) {
+      throw conflict('В категории есть курсы — удалить её нельзя', undefined, 'CATEGORY_NOT_EMPTY')
+    }
+    await prisma.category.delete({ where: { id } })
+    res.status(204).end()
+  })
+
+  // ------------------------------------------------------------------ курсы и уроки
+
+  const adminCourseInclude = {
+    category: true,
+    teacher: true,
+    _count: { select: { enrollments: { where: { status: { in: ['active', 'completed'] } } } } },
+    modules: {
+      orderBy: [{ orderIndex: 'asc' }, { id: 'asc' }],
+      include: {
+        lessons: { orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, isBlocked: true, blockReason: true } },
+        _count: { select: { tests: true, homeworks: true } },
+      },
+    },
+    lessons: { where: { moduleId: null }, orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, isBlocked: true, blockReason: true } },
+  }
+
+  const lessonDto = (l) => ({ id: l.id, title: l.title, isBlocked: l.isBlocked, reason: l.blockReason ?? '' })
+
+  const adminCourseDto = (c) => {
+    const status = displayStatus(c)
+    const modules = c.modules.map((m) => ({
+      id: m.id,
+      title: m.title,
+      lessons: m.lessons.map(lessonDto),
+      tests: m._count.tests,
+      homework: m._count.homeworks,
+    }))
+    if (c.lessons.length > 0) modules.push({ id: null, title: 'Материалы курса', lessons: c.lessons.map(lessonDto), tests: 0, homework: 0 })
+    return {
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      description: c.description,
+      categoryId: c.categoryId,
+      category: { id: c.category.id, name: c.category.name },
+      teacherId: c.teacherId,
+      teacher: { id: c.teacher.id, name: teacherName(c.teacher), fullName: fullName(c.teacher) },
+      students: c._count.enrollments,
+      cover: c.cover,
+      level: c.level,
+      hours: c.durationHours,
+      status,
+      statusLabel: COURSE_STATUS_LABEL[status],
+      isBlocked: c.isBlocked,
+      reason: c.blockReason ?? '',
+      complaints: c.complaintsCount,
+      complaintNote: c.complaintNote ?? '',
+      modules: modules.filter((m) => m.lessons.length > 0 || m.tests > 0 || m.homework > 0),
+    }
+  }
+
+  const loadAdminCourse = async (id) => {
+    const course = id && (await prisma.course.findUnique({ where: { id }, include: adminCourseInclude }))
+    if (!course) throw notFound('Курс не найден')
+    return course
+  }
+
+  // GET /api/admin/courses?q=&category=<id>&status=published|draft|blocked|complaints
+  router.get('/courses', async (req, res) => {
+    const { q, category, status } = req.query
+    const where = {}
+    if (category !== undefined) {
+      const id = toId(category)
+      if (!id) throw badRequest('Некорректная категория')
+      where.categoryId = id
+    }
+    if (status !== undefined) {
+      if (!['published', 'draft', 'blocked', 'complaints'].includes(status)) {
+        throw badRequest('Некорректный статус', { status: 'Допустимо: published, draft, blocked, complaints' })
+      }
+      if (status === 'blocked') where.isBlocked = true
+      else if (status === 'complaints') Object.assign(where, { complaintsCount: { gt: 0 }, isBlocked: false })
+      else Object.assign(where, { status, isBlocked: false })
+    }
+    if (typeof q === 'string' && q.trim()) {
+      const contains = { contains: q.trim(), mode: 'insensitive' }
+      where.OR = [{ title: contains }, { teacher: { OR: [{ firstName: contains }, { lastName: contains }] } }]
+    }
+    const courses = await prisma.course.findMany({ where, orderBy: { id: 'asc' }, include: adminCourseInclude })
+    res.json({
+      items: courses.map(adminCourseDto),
+      complaintCourses: await prisma.course.count({ where: { complaintsCount: { gt: 0 }, isBlocked: false } }),
+    })
+  })
+
+  router.get('/courses/:id', async (req, res) => {
+    res.json({ course: adminCourseDto(await loadAdminCourse(toId(req.params.id))) })
+  })
+
+  router.post('/courses', async (req, res) => {
+    const body = req.body ?? {}
+    const teacherId = toId(body.teacherId)
+    const teacher = teacherId && (await prisma.user.findFirst({ where: { id: teacherId, role: { code: 'teacher' } }, select: { id: true } }))
+    if (!teacher) throw badRequest('Выберите преподавателя', { teacherId: 'Преподаватель не найден' })
+    const data = await parseCourseFields(prisma, body, { create: true })
+    const course = await prisma.course.create({ data: { ...data, teacherId, status: body.status === 'published' ? 'published' : 'draft' }, select: { id: true } })
+    res.status(201).json({ course: adminCourseDto(await loadAdminCourse(course.id)) })
+  })
+
+  // Редактирование полей, блокировка (isBlocked + reason), жалобы (complaints, complaintNote)
+  router.patch('/courses/:id', async (req, res) => {
+    const existing = await loadAdminCourse(toId(req.params.id))
+    const body = req.body ?? {}
+    const data = await parseCourseFields(prisma, body, { create: false })
+    if (body.status !== undefined) {
+      if (!['draft', 'published'].includes(body.status)) throw badRequest('Некорректный статус', { status: 'Допустимо: draft, published' })
+      data.status = body.status
+    }
+    if (body.teacherId !== undefined) {
+      const teacher = await prisma.user.findFirst({ where: { id: toId(body.teacherId) ?? -1, role: { code: 'teacher' } }, select: { id: true } })
+      if (!teacher) throw badRequest('Преподаватель не найден', { teacherId: 'Не найден' })
+      data.teacherId = teacher.id
+    }
+    const note = optString(body, 'complaintNote', { max: 1000, label: 'Заметка о жалобах' })
+    if (note !== undefined) data.complaintNote = note || null
+    const complaints = optInt(body, 'complaints', 0, 100_000, 'Жалобы')
+    if (complaints !== undefined) data.complaintsCount = complaints
+
+    if (body.isBlocked !== undefined) {
+      if (typeof body.isBlocked !== 'boolean') throw badRequest('Некорректное значение', { isBlocked: 'true или false' })
+      const reason = optString(body, 'reason', { max: 1000, label: 'Причина' }) ?? ''
+      if (body.isBlocked && !reason) throw badRequest('Укажите причину блокировки', { reason: 'Обязательное поле' })
+      data.isBlocked = body.isBlocked
+      data.blockReason = body.isBlocked ? reason : null
+    }
+    await prisma.course.update({ where: { id: existing.id }, data })
+    if (body.isBlocked !== undefined && body.isBlocked !== existing.isBlocked) {
+      await notify(prisma, existing.teacherId, {
+        kind: 'info',
+        title: body.isBlocked ? `Курс «${existing.title}» заблокирован администратором` : `Курс «${existing.title}» разблокирован`,
+        body: body.isBlocked ? data.blockReason : null,
+      })
+    }
+    res.json({ course: adminCourseDto(await loadAdminCourse(existing.id)) })
+  })
+
+  router.delete('/courses/:id', async (req, res) => {
+    const course = await loadAdminCourse(toId(req.params.id))
+    const enrolled = await prisma.enrollment.count({ where: { courseId: course.id, status: { in: ['pending', 'active', 'completed', 'expelled'] } } })
+    if (enrolled > 0) throw conflict('На курсе есть студенты — заблокируйте курс вместо удаления', undefined, 'COURSE_HAS_STUDENTS')
+    await prisma.course.delete({ where: { id: course.id } })
+    res.status(204).end()
+  })
+
+  // Блокировка урока: { isBlocked, reason }
+  router.patch('/lessons/:id', async (req, res) => {
+    const id = toId(req.params.id)
+    const lesson = id && (await prisma.lesson.findUnique({ where: { id }, select: { id: true, courseId: true } }))
+    if (!lesson) throw notFound('Урок не найден')
+    const body = req.body ?? {}
+    if (typeof body.isBlocked !== 'boolean') throw badRequest('Укажите isBlocked', { isBlocked: 'true или false' })
+    const reason = optString(body, 'reason', { max: 1000, label: 'Причина' }) ?? ''
+    if (body.isBlocked && !reason) throw badRequest('Укажите причину блокировки', { reason: 'Обязательное поле' })
+    const updated = await prisma.lesson.update({
+      where: { id },
+      data: { isBlocked: body.isBlocked, blockReason: body.isBlocked ? reason : null },
+      select: { id: true, title: true, isBlocked: true, blockReason: true, courseId: true },
+    })
+    res.json({ lesson: { ...lessonDto(updated), courseId: updated.courseId } })
   })
 
   return router

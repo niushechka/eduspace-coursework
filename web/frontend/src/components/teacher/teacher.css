@@ -19,6 +19,16 @@
   cursor: default;
 }
 
+/* Ссылка на страницу студента: цвет наследуется (подсветка отстающих/отличников), при наведении — подчёркивание */
+.person-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.person-link:hover {
+  text-decoration: underline;
+}
+
 .tbtn--arrow {
   min-width: 26px;
   font-size: 16px;

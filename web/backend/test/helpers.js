@@ -15,6 +15,8 @@ export async function startTestServer(deep = {}) {
       jwt: { accessSecret: 'test-access-secret-'.padEnd(40, 'x') },
       refresh: { secret: 'test-refresh-secret-'.padEnd(40, 'y') },
       authRateLimit: { max: 100_000 },
+      apiRateLimit: { max: 100_000 },
+      uploadRateLimit: { max: 100_000 },
       ...deep,
     },
   })
@@ -113,3 +115,96 @@ export async function createUserInDb(prisma, { role = 'student', email, password
 }
 
 export const refreshCookieOf = (setCookies) => setCookies.find((c) => c.startsWith('refresh_token='))
+
+// ---------------------------------------------------------------- Данные приложения (курсы, тесты, ДЗ)
+
+export const PASSWORD = 'Passw0rdOk1'
+export const b64 = (text) => Buffer.from(text).toString('base64')
+export const PDF = b64('%PDF-1.4\n1 0 obj\n<< >>\nendobj\n%%EOF')
+export const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]).toString('base64')
+
+/** Вход по email: возвращает access-токен. */
+export async function loginAs(client, email, password = PASSWORD) {
+  const res = await client.post('/api/auth/login', { email, password })
+  if (res.status !== 200) throw new Error(`Не удалось войти как ${email}: ${res.status}`)
+  return res.body.accessToken
+}
+
+/**
+ * Учебный набор: преподаватель, студент, курс из двух модулей.
+ *   модуль 1: урок L1, урок L2, ДЗ H1, тест T1 (2 вопроса: single и multiple, 2 попытки, зачёт 60 %)
+ *   модуль 2: урок L3, ДЗ H2
+ */
+export async function createFixture(prisma, { teacherEmail = 'teacher@test.ru', studentEmail = 'student@test.ru', publish = true } = {}) {
+  const teacher = await createUserInDb(prisma, { role: 'teacher', email: teacherEmail, teacherApproved: true })
+  const student = await createUserInDb(prisma, { role: 'student', email: studentEmail })
+  const category = await prisma.category.create({ data: { name: 'Тестовая категория' } })
+  const course = await prisma.course.create({
+    data: {
+      title: 'Тестовый курс', description: 'Описание тестового курса для проверки API', categoryId: category.id, teacherId: teacher.id,
+      status: publish ? 'published' : 'draft', level: 'Средний', durationHours: 30, slug: 'test-course',
+    },
+  })
+  const m1 = await prisma.courseModule.create({ data: { courseId: course.id, title: 'Модуль 1', orderIndex: 1 } })
+  const m2 = await prisma.courseModule.create({ data: { courseId: course.id, title: 'Модуль 2', orderIndex: 2 } })
+  const lesson = (module, title, orderIndex) =>
+    prisma.lesson.create({ data: { courseId: course.id, moduleId: module.id, title, orderIndex, content: `Текст ${title}` } })
+  const l1 = await lesson(m1, 'Урок 1', 1)
+  const l2 = await lesson(m1, 'Урок 2', 2)
+  const hw1 = await prisma.homework.create({ data: { courseId: course.id, moduleId: m1.id, title: 'ДЗ 1', description: 'Сделать', orderIndex: 3, maxScore: 10 } })
+  const test = await prisma.test.create({
+    data: {
+      courseId: course.id, moduleId: m1.id, title: 'Тест 1', orderIndex: 4, maxAttempts: 2, passingScore: 60, timeLimitMin: 20,
+      questions: {
+        create: [
+          {
+            text: 'Вопрос 1', questionType: 'single', orderIndex: 1, explanation: 'Пояснение к первому вопросу',
+            options: { create: [{ text: 'Верный', isCorrect: true, orderIndex: 1 }, { text: 'Неверный', isCorrect: false, orderIndex: 2 }] },
+          },
+          {
+            text: 'Вопрос 2', questionType: 'multiple', orderIndex: 2, explanation: 'Пояснение ко второму вопросу',
+            options: {
+              create: [
+                { text: 'Верный A', isCorrect: true, orderIndex: 1 },
+                { text: 'Верный B', isCorrect: true, orderIndex: 2 },
+                { text: 'Неверный C', isCorrect: false, orderIndex: 3 },
+              ],
+            },
+          },
+        ],
+      },
+    },
+    include: { questions: { orderBy: { orderIndex: 'asc' }, include: { options: { orderBy: { orderIndex: 'asc' } } } } },
+  })
+  const l3 = await lesson(m2, 'Урок 3', 1)
+  const hw2 = await prisma.homework.create({ data: { courseId: course.id, moduleId: m2.id, title: 'ДЗ 2', description: 'Сделать ещё', orderIndex: 2, maxScore: 10 } })
+
+  const [q1, q2] = test.questions
+  return {
+    teacher, student, category, course, m1, m2, l1, l2, l3, hw1, hw2, test, q1, q2,
+    /** Верные ответы на оба вопроса. */
+    right: [
+      { questionId: q1.id, optionIds: [q1.options[0].id] },
+      { questionId: q2.id, optionIds: [q2.options[0].id, q2.options[1].id] },
+    ],
+    /** Неверные ответы на оба вопроса. */
+    wrong: [
+      { questionId: q1.id, optionIds: [q1.options[1].id] },
+      { questionId: q2.id, optionIds: [q2.options[2].id] },
+    ],
+  }
+}
+
+/** Зачисляет студента на курс напрямую в БД (минуя заявку). */
+export const enrollInDb = (prisma, courseId, studentId, status = 'active') =>
+  prisma.enrollment.create({ data: { courseId, studentId, status } })
+
+/** Проходит тест через API: начинает попытку и завершает её переданными ответами. */
+export async function takeTest(client, token, testId, answers) {
+  const start = await client.post(`/api/tests/${testId}/attempts`, {}, { token })
+  if (start.status !== 200 && start.status !== 201) return { start }
+  const attemptId = start.body.attempt.id
+  const saved = await client.post(`/api/attempts/${attemptId}/answers`, { answers }, { token })
+  const finish = await client.post(`/api/attempts/${attemptId}/finish`, {}, { token })
+  return { start, saved, finish, attemptId }
+}

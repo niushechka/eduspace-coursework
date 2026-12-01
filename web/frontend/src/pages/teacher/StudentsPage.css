@@ -120,21 +120,7 @@
   color: var(--truffle);
 }
 
-/* Успеваемость: полоса слева, лёгкая заливка строки, ФИО и средний балл одного цвета */
-.srows__item--member {
-  border-left: 3px solid transparent;
-}
-
-.srows__item--low {
-  background: var(--truffle-wash);
-  border-left-color: var(--truffle);
-}
-
-.srows__item--top {
-  background: var(--olive-wash);
-  border-left-color: var(--olive);
-}
-
+/* Успеваемость: цветом помечаются только ФИО и средний балл */
 .srows__item--low .who__name,
 .srows__item--low .srows__avg {
   color: var(--truffle);
@@ -230,4 +216,19 @@
   .students__search {
     flex: 1 1 100%;
   }
+}
+
+.who__viol {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--pal);
+  vertical-align: middle;
+  background: var(--truffle);
+  border-radius: 50%;
 }
