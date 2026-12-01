@@ -13,7 +13,7 @@ import TeacherLayout from '../../components/TeacherLayout'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { useTeacherData } from '../../context/useTeacherData'
 import { people } from '../../data/teacherData'
-import { averageScore, formatScore, gradableItems } from '../../utils/teacher'
+import { EXCELLENT_AVG, LAGGING_AVG, averageScore, avgStatus, formatScore, gradableItems } from '../../utils/teacher'
 import './StudentsPage.css'
 
 export default function StudentsPage() {
@@ -122,10 +122,14 @@ export default function StudentsPage() {
             {members.map((member) => {
               const person = people[member.studentId]
               const avg = averageScore(data.grades[courseId]?.[member.studentId], items)
+              const status = avgStatus(avg)
               const expelled = member.status === 'expelled'
               const stale = Number(/^(\d+)\s+дн/.exec(member.lastActive)?.[1] ?? 0) >= 14
               return (
-                <li key={member.studentId} className="srows__item srows__item--member">
+                <li
+                  key={member.studentId}
+                  className={status ? `srows__item srows__item--member srows__item--${status}` : 'srows__item srows__item--member'}
+                >
                   <div className="who">
                     <Avatar name={person.name} size={36} tone={Number(member.studentId.slice(1))} />
                     <div className="who__text">
@@ -137,9 +141,12 @@ export default function StudentsPage() {
                     <ProgressBar value={member.progress} label={`Прогресс: ${person.name}`} />
                     <span className="srows__percent">{member.progress}%</span>
                   </div>
-                  <div className={avg !== null && avg < 6 ? 'srows__avg srows__avg--low' : 'srows__avg'}>
+                  <div className="srows__avg">
                     <span className="srows__label">Средний балл: </span>
                     {avg === null ? '—' : formatScore(avg)}
+                    {status && (
+                      <span className="visually-hidden"> {status === 'low' ? '— отстаёт' : '— отличник'}</span>
+                    )}
                   </div>
                   <div className={stale ? 'srows__seen srows__seen--stale' : 'srows__seen'}>
                     <span className="srows__label">Был на курсе: </span>
@@ -167,6 +174,16 @@ export default function StudentsPage() {
               )
             })}
           </ul>
+          <div className="srows__legend">
+            <span>
+              <i className="srows__dot srows__dot--low" />
+              Отстаёт — средний балл ниже {LAGGING_AVG}
+            </span>
+            <span>
+              <i className="srows__dot srows__dot--top" />
+              Отличник — средний балл от {EXCELLENT_AVG}
+            </span>
+          </div>
         </Card>
       )}
     </TeacherLayout>

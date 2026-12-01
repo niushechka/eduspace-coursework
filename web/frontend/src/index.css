@@ -39,6 +39,12 @@
   --truffle-line: #d8b2a4;
   --blue-soft: #dce1e6;
 
+  /* Успеваемость в списках студентов: отстающие — truffle, отличники — приглушённый оливковый */
+  --truffle-wash: #f6e9e2;
+  --olive: #4a6741;
+  --olive-wash: #e8ebdd;
+  --olive-line: #b4c0a6;
+
   --font: 'Golos Text', 'Segoe UI', system-ui, sans-serif;
 
   --radius: 6px;

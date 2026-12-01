@@ -116,9 +116,64 @@
   font-size: 16px;
 }
 
-.srows__avg--low,
 .srows__seen--stale {
   color: var(--truffle);
+}
+
+/* Успеваемость: полоса слева, лёгкая заливка строки, ФИО и средний балл одного цвета */
+.srows__item--member {
+  border-left: 3px solid transparent;
+}
+
+.srows__item--low {
+  background: var(--truffle-wash);
+  border-left-color: var(--truffle);
+}
+
+.srows__item--top {
+  background: var(--olive-wash);
+  border-left-color: var(--olive);
+}
+
+.srows__item--low .who__name,
+.srows__item--low .srows__avg {
+  color: var(--truffle);
+}
+
+.srows__item--top .who__name,
+.srows__item--top .srows__avg {
+  color: var(--olive);
+}
+
+.srows__item--low .srows__avg,
+.srows__item--top .srows__avg {
+  font-weight: 700;
+}
+
+.srows__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding: 12px 16px;
+  font-size: 14px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+
+.srows__dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.srows__dot--low {
+  background: var(--truffle);
+}
+
+.srows__dot--top {
+  background: var(--olive);
 }
 
 .srows__seen {

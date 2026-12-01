@@ -15,6 +15,7 @@ import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProfileRoute from './pages/ProfileRoute'
 import RegisterPage from './pages/RegisterPage'
+import SearchPage from './pages/search/SearchPage'
 import TestPage from './pages/student/TestPage'
 import TestsPage from './pages/student/TestsPage'
 import AdminCategoriesPage from './pages/admin/CategoriesPage'
@@ -57,6 +58,9 @@ export default function App() {
       <Route path="/homework" element={guard(<HomeworkListPage />)} />
       {/* Профиль: один адрес для всех ролей, каркас кабинета выбирается по роли */}
       <Route path="/profile" element={<ProtectedRoute><ProfileRoute /></ProtectedRoute>} />
+
+      {/* Результаты поиска по кабинету: один адрес для всех ролей, каркас выбирается по роли */}
+      <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
 
       {/* Сертификаты студента в кабинете; /certificates — публичная проверка */}
       <Route path="/profile/certificates" element={guard(<CertificatesPage />)} />

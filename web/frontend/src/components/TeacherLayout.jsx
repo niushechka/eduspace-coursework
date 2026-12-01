@@ -1,9 +1,7 @@
-import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { useTeacherData } from '../context/useTeacherData'
-import { buildIndex } from '../utils/cabinetSearch'
-import { teacherSources } from '../utils/cabinetSearchSources'
+import { useTeacherSearchIndex } from '../hooks/useCabinetSearchIndex'
 import CabinetLayout from './CabinetLayout'
 import './teacher/teacher.css'
 
@@ -15,7 +13,7 @@ export default function TeacherLayout({ children }) {
   const { user, logout, avatarUrl } = useAuth()
   const { data, readNotifications } = useTeacherData()
   const navigate = useNavigate()
-  const searchIndex = useMemo(() => buildIndex('teacher', teacherSources(data)), [data])
+  const searchIndex = useTeacherSearchIndex()
 
   const reviewCount = data.submissions.filter((item) => item.status === 'review').length
 
@@ -45,7 +43,7 @@ export default function TeacherLayout({ children }) {
       }}
       onLogout={handleLogout}
       notifications={{ items: data.notifications, onReadAll: readNotifications }}
-      search={{ placeholder: 'Поиск по кабинету', index: searchIndex, fallbackTo: '/teacher/courses' }}
+      search={{ placeholder: 'Поиск по кабинету', index: searchIndex }}
     >
       {children}
     </CabinetLayout>

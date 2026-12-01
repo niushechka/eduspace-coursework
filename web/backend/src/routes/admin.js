@@ -38,12 +38,13 @@ export function createAdminRouter({ prisma, tokens, authenticate, requireRole })
       prisma.user.findMany({
         where,
         include: { role: true },
+        omit: { avatar: true }, // фото в списках не отдаём, чтобы не раздувать ответ
         orderBy: { id: 'asc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
     ])
-    res.json({ items: users.map(toPublicUser), total, page, limit })
+    res.json({ items: users.map((u) => toPublicUser(u, { avatar: false })), total, page, limit })
   })
 
   // PATCH /api/admin/users/:id/status  { status: 'active' | 'pending' | 'blocked' }
@@ -59,7 +60,7 @@ export function createAdminRouter({ prisma, tokens, authenticate, requireRole })
     }
     if (id === req.user.id) throw conflict('Нельзя изменить статус собственной учётной записи', undefined, 'SELF_STATUS_CHANGE')
 
-    const target = await prisma.user.findUnique({ where: { id }, include: { role: true } })
+    const target = await prisma.user.findUnique({ where: { id }, include: { role: true }, omit: { avatar: true } })
     if (!target) throw notFound('Пользователь не найден')
     if (status === 'pending' && target.role.code !== 'teacher') {
       throw badRequest('Статус «ожидает проверки» применим только к преподавателям', { status: 'Только для преподавателей' })
@@ -72,9 +73,9 @@ export function createAdminRouter({ prisma, tokens, authenticate, requireRole })
           ? { isBlocked: false, teacherApproved: false }
           : { isBlocked: false, teacherApproved: true }
 
-    const updated = await prisma.user.update({ where: { id }, data, include: { role: true } })
+    const updated = await prisma.user.update({ where: { id }, data, include: { role: true }, omit: { avatar: true } })
     if (status === 'blocked') await tokens.revokeAllForUser(id)
-    res.json({ user: toPublicUser(updated) })
+    res.json({ user: toPublicUser(updated, { avatar: false }) })
   })
 
   return router

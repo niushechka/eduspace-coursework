@@ -1,9 +1,7 @@
-import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAdminData } from '../context/useAdminData'
 import { useAuth } from '../context/useAuth'
-import { buildIndex } from '../utils/cabinetSearch'
-import { adminSources } from '../utils/cabinetSearchSources'
+import { useAdminSearchIndex } from '../hooks/useCabinetSearchIndex'
 import CabinetLayout from './CabinetLayout'
 import './teacher/teacher.css'
 import './admin/admin.css'
@@ -11,12 +9,9 @@ import './admin/admin.css'
 /** Кабинет администратора: общий каркас с меню роли «Администратор». */
 export default function AdminLayout({ children }) {
   const { user, logout, avatarUrl } = useAuth()
-  const { users, categories, courses, pendingTeachers, complaintCourses } = useAdminData()
+  const { pendingTeachers, complaintCourses } = useAdminData()
   const navigate = useNavigate()
-  const searchIndex = useMemo(
-    () => buildIndex('admin', adminSources({ users, categories, courses })),
-    [users, categories, courses],
-  )
+  const searchIndex = useAdminSearchIndex()
 
   const menu = [
     { label: 'Пользователи', to: '/admin/users', count: pendingTeachers },
@@ -38,7 +33,7 @@ export default function AdminLayout({ children }) {
         avatarUrl,
       }}
       onLogout={handleLogout}
-      search={{ placeholder: 'Поиск по кабинету', index: searchIndex, fallbackTo: '/admin/users' }}
+      search={{ placeholder: 'Поиск по кабинету', index: searchIndex }}
     >
       {children}
     </CabinetLayout>

@@ -55,11 +55,31 @@ export function scoreRatio(score, item) {
   return Math.min(1, score / max)
 }
 
-/** Средняя оценка студента по сданным заданиям в 10-балльной шкале (null — оценок нет). */
+/** Сколько заданий студента имеют оценку. */
+export const gradedCount = (row, items) => items.filter((item) => scoreRatio(row?.[item.id], item) !== null).length
+
+/**
+ * Средняя оценка студента только по выполненным работам, каждая нормирована к шкале 10
+ * (ДЗ из 10 — как есть, тест из 3 — x/3·10). Не сданные работы в расчёт не входят
+ * (null — оценок нет): срок многих заданий ещё не наступил.
+ */
 export function averageScore(row, items) {
   const ratios = items.map((item) => scoreRatio(row?.[item.id], item)).filter((value) => value !== null)
   if (!ratios.length) return null
   return (ratios.reduce((sum, value) => sum + value, 0) / ratios.length) * 10
+}
+
+/** Средний балл (шкала 10) ниже порога — студент отстаёт. */
+export const LAGGING_AVG = 6
+/** Средний балл (шкала 10) не ниже порога — отличник (то же, что 4,5 из 5). */
+export const EXCELLENT_AVG = 9
+
+/** 'low' — отстаёт, 'top' — отличник, null — обычный результат или оценок нет. */
+export function avgStatus(avg) {
+  if (avg === null || avg === undefined) return null
+  if (avg < LAGGING_AVG) return 'low'
+  if (avg >= EXCELLENT_AVG) return 'top'
+  return null
 }
 
 export const formatScore = (value) => value.toFixed(1).replace('.', ',')

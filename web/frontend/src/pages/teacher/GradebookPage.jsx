@@ -10,7 +10,7 @@ import TeacherLayout from '../../components/TeacherLayout'
 import { useTeacherData } from '../../context/useTeacherData'
 import { people } from '../../data/teacherData'
 import { plural } from '../../utils/format'
-import { averageScore, formatScore, gradableItems, itemMax, scoreRatio, shortName } from '../../utils/teacher'
+import { EXCELLENT_AVG, LAGGING_AVG, averageScore, avgStatus, formatScore, gradableItems, gradedCount, itemMax, scoreRatio, shortName } from '../../utils/teacher'
 import './GradebookPage.css'
 
 const BUCKETS = ['0–3', '4–5', '6–7', '8–9', '10']
@@ -80,12 +80,13 @@ export default function GradebookPage() {
     member,
     name: people[member.studentId].name,
     avg: averageScore(gradesOf(member.studentId), items),
-  }))
+    done: gradedCount(gradesOf(member.studentId), items),
+  })).map((row) => ({ ...row, status: avgStatus(row.avg) }))
 
   // сводные показатели
   const courseAvg = mean(rows.map((row) => row.avg).filter((value) => value !== null))
   const progressAvg = mean(members.map((member) => member.progress))
-  const lagging = rows.filter((row) => row.member.progress < 30 || (row.avg !== null && row.avg < 6)).length
+  const lagging = rows.filter((row) => row.status === 'low').length
 
   const testCells = []
   const distribution = BUCKETS.map(() => 0)
@@ -99,6 +100,9 @@ export default function GradebookPage() {
     }
   }
   const testsPassed = testCells.filter(Boolean).length
+  const testsTaken = testCells.length
+  // все тесты курса у всех активных студентов — и сданные, и ещё не выполненные
+  const testsTotal = items.filter((item) => item.type === 'test').length * members.length
   const maxBucket = Math.max(1, ...distribution)
   const worksCount = distribution.reduce((sum, value) => sum + value, 0)
 
@@ -109,18 +113,21 @@ export default function GradebookPage() {
   })
 
   const stats = [
-    { value: courseAvg === null ? '—' : formatScore(courseAvg), label: 'средний балл по курсу (из 10)' },
-    { value: progressAvg === null ? '—' : `${Math.round(progressAvg)}%`, label: 'средний прогресс студентов' },
-    { value: testCells.length ? `${Math.round((testsPassed / testCells.length) * 100)}%` : '—', label: 'прохождение тестов' },
+    { value: courseAvg === null ? '—' : formatScore(courseAvg), label: 'средний балл по курсу (из 10) · по выполненным работам' },
+    { value: progressAvg === null ? '—' : `${Math.round(progressAvg)}%`, label: 'средний прогресс · пройдено материалов курса' },
+    {
+      value: testsTotal ? `${Math.round((testsTaken / testsTotal) * 100)}%` : '—',
+      label: `прохождение тестов · выполнено ${testsTaken} из ${testsTotal}`,
+    },
     {
       value: String(lagging),
-      label: `${plural(lagging, 'студент отстаёт', 'студента отстают', 'студентов отстают')}`,
+      label: `${plural(lagging, 'студент отстаёт', 'студента отстают', 'студентов отстают')} · средний ниже ${formatScore(LAGGING_AVG)}`,
       alert: true,
     },
   ]
 
   const handleExport = () => {
-    const header = ['Студент', ...columns.map((column) => `${column.label}: ${column.item.title} (из ${itemMax(column.item)})`), 'Средний (из 10)']
+    const header = ['Студент', ...columns.map((column) => `${column.label}: ${column.item.title} (из ${itemMax(column.item)})`), 'Средний по выполненным (из 10)']
     const body = rows.map((row) => [
       row.name,
       ...columns.map((column) => gradesOf(row.member.studentId)?.[column.item.id] ?? ''),
@@ -182,16 +189,20 @@ export default function GradebookPage() {
                             <span className="gb__max">из {itemMax(column.item)}</span>
                           </th>
                         ))}
-                        <th scope="col" className="gb__col-head">
+                        <th scope="col" className="gb__col-head" title="Среднее по выполненным работам, шкала 10">
                           Средний
+                          <span className="gb__max">по выполненным</span>
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       {rows.map((row) => (
-                        <tr key={row.member.studentId}>
+                        <tr key={row.member.studentId} className={row.status ? `gb__row gb__row--${row.status}` : 'gb__row'}>
                           <th scope="row" className="gb__name">
                             {shortName(row.name)}
+                            {row.status && (
+                              <span className="visually-hidden"> {row.status === 'low' ? '— отстаёт' : '— отличник'}</span>
+                            )}
                           </th>
                           {columns.map((column) => {
                             const score = gradesOf(row.member.studentId)?.[column.item.id]
@@ -208,8 +219,13 @@ export default function GradebookPage() {
                               </td>
                             )
                           })}
-                          <td className={row.avg !== null && row.avg < 6 ? 'gb__avg gb__avg--low' : 'gb__avg'}>
+                          <td className="gb__avg">
                             {row.avg === null ? '—' : formatScore(row.avg)}
+                            {row.avg !== null && (
+                              <span className="gb__max">
+                                по {row.done} {plural(row.done, 'работе', 'работам', 'работам')}
+                              </span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -231,6 +247,14 @@ export default function GradebookPage() {
                   ниже 60% — требует внимания
                 </span>
                 <span>— не сдано</span>
+                <span>
+                  <i className="gb__dot gb__dot--low" />
+                  Отстаёт — средний ниже {LAGGING_AVG}
+                </span>
+                <span>
+                  <i className="gb__dot gb__dot--top" />
+                  Отличник — средний от {EXCELLENT_AVG}
+                </span>
               </div>
             </Card>
           </div>
@@ -260,15 +284,18 @@ export default function GradebookPage() {
             <SectionTitle>Результаты тестов</SectionTitle>
             <Card>
               <div className="gb__donut">
-                <Donut passed={testsPassed} total={testCells.length} />
+                <Donut passed={testsPassed} total={testsTotal} />
                 <ul className="gb__donut-legend">
                   <li>
                     <i className="gb__dot gb__dot--blue" /> Сдано: {testsPassed}
                   </li>
                   <li>
-                    <i className="gb__dot gb__dot--track" /> Не сдано: {testCells.length - testsPassed}
+                    <i className="gb__dot gb__dot--low" /> Ниже порога: {testsTaken - testsPassed}
                   </li>
-                  <li className="gb__caption">Порог — проходной балл каждого теста</li>
+                  <li>
+                    <i className="gb__dot gb__dot--track" /> Не выполнено: {testsTotal - testsTaken}
+                  </li>
+                  <li className="gb__caption">Из {testsTotal} тестов курса · порог — проходной балл теста</li>
                 </ul>
               </div>
             </Card>

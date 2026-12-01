@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../context/useAuth'
 import { validatePassword, validatePasswordConfirm, validateRequired } from '../utils/validation'
 import Button from './Button'
+import AvatarUploader from './AvatarUploader'
 import Card from './Card'
 import Field from './Field'
 import SectionTitle from './SectionTitle'
@@ -51,9 +52,9 @@ function InfoRow({ label, children }) {
 
 /**
  * Личные данные (просмотр / редактирование) и смена пароля — общие для всех ролей.
- * `head` — необязательный блок над данными (например, аватар студента).
+ * Сверху — блок «Фото профиля» (загрузка и удаление фото); `caption` — подпись под именем.
  */
-export default function ProfileCards({ head }) {
+export default function ProfileCards({ caption }) {
   const { user, updateProfile, changePassword } = useAuth()
 
   const [editing, setEditing] = useState(false)
@@ -174,6 +175,11 @@ export default function ProfileCards({ head }) {
   return (
     <>
       <Card>
+        <SectionTitle>Фото профиля</SectionTitle>
+        <AvatarUploader name={fullName} caption={caption ?? roleLabel} />
+      </Card>
+
+      <Card>
         <SectionTitle
           right={
             !editing && (
@@ -185,8 +191,6 @@ export default function ProfileCards({ head }) {
         >
           Личные данные
         </SectionTitle>
-
-        {head}
 
         {editing ? (
           <form className="pcards__form" onSubmit={handleSave} noValidate>

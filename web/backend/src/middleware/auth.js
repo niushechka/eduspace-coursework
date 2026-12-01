@@ -18,11 +18,12 @@ export function createAuthenticate({ prisma, tokens }) {
     if (!(await tokens.isSessionActive(sid, userId))) {
       throw unauthorized('Сессия завершена. Войдите заново', 'SESSION_REVOKED')
     }
-    const user = await prisma.user.findUnique({ where: { id: userId }, include: { role: true } })
+    const user = await prisma.user.findUnique({ where: { id: userId }, include: { role: true }, omit: { avatar: true } })
     if (!user) throw unauthorized()
     if (user.isBlocked) throw forbidden('Учётная запись заблокирована', 'ACCOUNT_BLOCKED')
 
-    req.user = toPublicUser(user)
+    // avatar не грузим на каждый запрос (до ~400 КБ); /me и профиль читают его отдельно
+    req.user = toPublicUser(user, { avatar: false })
     req.sid = sid
     next()
   }

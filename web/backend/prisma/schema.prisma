@@ -68,6 +68,7 @@ model User {
   firstName    String   @map("first_name") @db.VarChar(100)
   middleName   String?  @map("middle_name") @db.VarChar(100)
   isBlocked    Boolean  @default(false) @map("is_blocked")
+  avatar       String?  @db.Text // фото профиля: data URL (jpeg/png/webp), см. миграцию user_avatar
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

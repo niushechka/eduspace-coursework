@@ -10,7 +10,7 @@ export default function Avatar({ name, size = 36, tone = 0, src }) {
   const style = { width: size, height: size, fontSize: size * 0.38 }
 
   if (src) {
-    return <img className="avatar avatar--photo" src={src} alt="" style={style} />
+    return <img className="avatar avatar--photo" src={src} alt={name} style={style} />
   }
   return (
     <span className={`avatar avatar--${tone % 4}`} style={style} aria-hidden="true">

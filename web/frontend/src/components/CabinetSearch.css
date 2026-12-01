@@ -72,12 +72,10 @@
   overflow-wrap: anywhere;
 }
 
-.cabinet-search__mark {
-  color: inherit;
-  font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  background: none;
+.cabinet-search__option--all {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
 }
 
 .cabinet-search__empty {

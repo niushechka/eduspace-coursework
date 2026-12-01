@@ -66,6 +66,9 @@ export function loadConfig(overrides = {}) {
     // Сколько прокси стоит перед API (нужно для req.ip и X-Forwarded-Proto)
     trustProxy: toInt(env.TRUST_PROXY, 0),
     bodyLimit: env.BODY_LIMIT ?? '100kb',
+    // Фото профиля: лимит тела только для PUT /api/auth/me/avatar и размер файла после декодирования
+    avatarBodyLimit: env.AVATAR_BODY_LIMIT ?? '1mb',
+    avatarMaxBytes: toInt(env.AVATAR_MAX_BYTES, 300 * 1024),
 
     jwt: {
       accessSecret: resolveSecret('JWT_ACCESS_SECRET', env.JWT_ACCESS_SECRET, isProduction, warnings),

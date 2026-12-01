@@ -1,5 +1,4 @@
 import AdminLayout from '../components/AdminLayout'
-import Avatar from '../components/Avatar'
 import PageHeader from '../components/PageHeader'
 import ProfileCards from '../components/ProfileCards'
 import TeacherLayout from '../components/TeacherLayout'
@@ -9,21 +8,11 @@ import '../components/ProfileCards.css'
 
 /** Профиль преподавателя и администратора: личные данные и смена пароля в каркасе своего кабинета. */
 function StaffProfilePage({ Layout }) {
-  const { user, avatarUrl } = useAuth()
-  const fullName = [user.lastName, user.firstName, user.middleName].filter(Boolean).join(' ')
-
   return (
     <Layout>
       <PageHeader title="Профиль" />
       <div className="pcards-page">
-        <ProfileCards
-          head={
-            <div className="pcards-page__head">
-              <Avatar name={fullName} size={56} src={avatarUrl} />
-              <div className="pcards-page__name">{fullName}</div>
-            </div>
-          }
-        />
+        <ProfileCards />
       </div>
     </Layout>
   )

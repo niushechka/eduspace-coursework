@@ -1,0 +1,55 @@
+.avatar-uploader {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 4px;
+  border: 1px dashed transparent;
+  border-radius: 8px;
+}
+
+.avatar-uploader--drag {
+  border-color: var(--blue);
+  background: var(--paper);
+}
+
+.avatar-uploader__body {
+  min-width: 0;
+}
+
+.avatar-uploader__name {
+  font-size: 20px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.avatar-uploader__caption {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.avatar-uploader__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.avatar-uploader__hint {
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.avatar-uploader__error {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--truffle);
+}
+
+@media (max-width: 560px) {
+  .avatar-uploader {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

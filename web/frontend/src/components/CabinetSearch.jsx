@@ -1,28 +1,31 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { groupResults, highlightParts, popularEntries, searchIndex } from '../utils/cabinetSearch'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { groupResults, popularEntries, SEARCH_PATH, searchIndex } from '../utils/cabinetSearch'
+import HighlightedText from './HighlightedText'
 import './CabinetSearch.css'
 
-function Highlighted({ text, query }) {
-  return highlightParts(text, query).map((part, i) =>
-    part.match ? (
-      <mark key={i} className="cabinet-search__mark">
-        {part.text}
-      </mark>
-    ) : (
-      part.text
-    ),
-  )
+/** Текущий запрос из URL, если открыта страница результатов, иначе пустая строка. */
+function queryFromLocation({ pathname, search }) {
+  return pathname === SEARCH_PATH ? (new URLSearchParams(search).get('q') ?? '') : ''
 }
 
 /**
  * Поиск по кабинету в шапке: разделы, курсы, уроки и задания, действия.
- * index — записи из buildIndex(); fallbackTo — куда вести по Enter без выбранного результата
- * (получает `?q=запрос`); onAction(name) — выполнение действий вроде «Выйти».
+ * index — записи из buildIndex(); последним пунктом списка — «Показать все результаты»,
+ * он же срабатывает по Enter без выбранного результата (страница /search?q=запрос);
+ * onAction(name) — выполнение действий вроде «Выйти». На странице /search поле показывает её запрос.
  */
-export default function CabinetSearch({ placeholder, index, fallbackTo, onAction }) {
+export default function CabinetSearch({ placeholder, index, onAction }) {
   const navigate = useNavigate()
-  const [query, setQuery] = useState('')
+  const location = useLocation()
+  const urlQuery = queryFromLocation(location)
+  const [query, setQuery] = useState(urlQuery)
+  const [syncedUrlQuery, setSyncedUrlQuery] = useState(urlQuery)
+  if (syncedUrlQuery !== urlQuery) {
+    // запрос в адресной строке сменился (поиск на странице /search, «назад») — поле следует за ним
+    setSyncedUrlQuery(urlQuery)
+    setQuery(urlQuery)
+  }
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(-1)
   const rootRef = useRef(null)
@@ -34,7 +37,19 @@ export default function CabinetSearch({ placeholder, index, fallbackTo, onAction
   const found = useMemo(() => searchIndex(index, trimmed), [index, trimmed])
   const suggestions = useMemo(() => groupResults(popularEntries(index)), [index])
   const view = trimmed ? found : suggestions
-  const flat = view.groups.flatMap((group) => group.options)
+  const allOption = trimmed
+    ? {
+        item: {
+          id: 'search:all',
+          title: `Показать все результаты по «${trimmed}»`,
+          hint: found.total > 0 ? 'Полный список на отдельной странице' : '',
+          to: `${SEARCH_PATH}?q=${encodeURIComponent(trimmed)}`,
+          isAll: true,
+        },
+        position: view.total,
+      }
+    : null
+  const flat = [...view.groups.flatMap((group) => group.options), ...(allOption ? [allOption] : [])]
   const showEmpty = Boolean(trimmed) && found.total === 0
   const expanded = open && (flat.length > 0 || showEmpty)
   const optionId = (position) => `${uid}-opt-${position}`
@@ -55,8 +70,15 @@ export default function CabinetSearch({ placeholder, index, fallbackTo, onAction
   }
 
   const choose = (item) => {
-    reset()
     inputRef.current?.blur()
+    if (item.isAll) {
+      // запрос остаётся в поле — страница результатов покажет его же
+      setOpen(false)
+      setActive(-1)
+      navigate(item.to)
+      return
+    }
+    reset()
     if (item.action) onAction?.(item.action)
     else navigate(item.to)
   }
@@ -88,11 +110,7 @@ export default function CabinetSearch({ placeholder, index, fallbackTo, onAction
         event.preventDefault()
         const current = expanded ? flat[active] : null
         if (current) choose(current.item)
-        else if (trimmed && fallbackTo) {
-          reset()
-          inputRef.current?.blur()
-          navigate(`${fallbackTo}?q=${encodeURIComponent(trimmed)}`)
-        }
+        else if (allOption) choose(allOption.item)
         break
       }
       case 'Escape':
@@ -158,13 +176,31 @@ export default function CabinetSearch({ placeholder, index, fallbackTo, onAction
                     onClick={() => choose(item)}
                   >
                     <span className="cabinet-search__title">
-                      <Highlighted text={item.title} query={trimmed} />
+                      <HighlightedText text={item.title} query={trimmed} />
                     </span>
                     {item.hint && <span className="cabinet-search__hint">{item.hint}</span>}
                   </div>
                 ))}
               </div>
             ))}
+            {allOption && (
+              <div
+                id={optionId(allOption.position)}
+                role="option"
+                aria-selected={allOption.position === active}
+                className={
+                  allOption.position === active
+                    ? 'cabinet-search__option cabinet-search__option--all is-active'
+                    : 'cabinet-search__option cabinet-search__option--all'
+                }
+                onMouseMove={() => {
+                  if (active !== allOption.position) setActive(allOption.position)
+                }}
+                onClick={() => choose(allOption.item)}
+              >
+                <span className="cabinet-search__title">{allOption.item.title} →</span>
+              </div>
+            )}
           </div>
 
           {showEmpty && (

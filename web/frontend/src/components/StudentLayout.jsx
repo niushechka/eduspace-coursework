@@ -1,10 +1,7 @@
-import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useCatalog } from '../api/useCatalog'
 import { useAuth } from '../context/useAuth'
 import { useStudentData } from '../context/useStudentData'
-import { buildIndex } from '../utils/cabinetSearch'
-import { studentSources } from '../utils/cabinetSearchSources'
+import { useStudentSearchIndex } from '../hooks/useCabinetSearchIndex'
 import { pendingHomeworkCount } from '../utils/learning'
 import CabinetLayout from './CabinetLayout'
 
@@ -19,11 +16,7 @@ export default function StudentLayout({ children }) {
   const { user, logout, avatarUrl } = useAuth()
   const { data, readNotifications } = useStudentData()
   const navigate = useNavigate()
-  const { courses: catalogCourses } = useCatalog()
-  const searchIndex = useMemo(
-    () => buildIndex('student', studentSources(data, catalogCourses)),
-    [data, catalogCourses],
-  )
+  const searchIndex = useStudentSearchIndex()
 
   const menu = [
     { label: 'Главная', to: '/dashboard' },
@@ -66,7 +59,7 @@ export default function StudentLayout({ children }) {
       onLogout={handleLogout}
       extraUserLinks={[{ label: 'Сертификаты', to: '/profile/certificates' }]}
       notifications={{ items: data.notifications, onReadAll: readNotifications }}
-      search={{ placeholder: 'Поиск по кабинету', index: searchIndex, fallbackTo: '/catalog' }}
+      search={{ placeholder: 'Поиск по кабинету', index: searchIndex }}
     >
       {children}
     </CabinetLayout>

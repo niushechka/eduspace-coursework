@@ -15,6 +15,9 @@ export const GROUPS = [
 
 export const MAX_RESULTS = 8
 
+/** Страница всех результатов: /search?q=запрос[&type=группа][&page=N]. */
+export const SEARCH_PATH = '/search'
+
 /** Разделы кабинета по ролям: заголовок, пояснение, адрес и ключевые слова/синонимы. */
 const SECTIONS = {
   student: [
@@ -76,7 +79,7 @@ const entry = (group, id, title, hint, keywords, extra) => ({
 /**
  * Собирает индекс для роли ('student' | 'teacher' | 'admin').
  * sources (все поля необязательны):
- *   courses:    [{ id, title, category?, teacher?, to }]
+ *   courses:    [{ id, title, category?, teacher?, level?, hours?, to }]
  *   categories: [{ id, title, hint?, to }]
  *   items:      [{ id, type: 'lesson'|'test'|'homework', title, course, to }]
  *   people:     [{ id, title, hint?, keywords?, to }]
@@ -98,6 +101,7 @@ export function buildIndex(role, sources = {}) {
     index.push(
       entry('courses', course.id, course.title, hint, `курс ${course.category ?? ''} ${course.teacher ?? ''}`, {
         to: course.to,
+        meta: [course.level, course.hours ? `${course.hours} ч` : null].filter(Boolean),
       }),
     )
   }
@@ -128,6 +132,15 @@ export function buildIndex(role, sources = {}) {
   index.push(LOGOUT)
   return index
 }
+
+/** Быстрые запросы для страницы результатов (пустой запрос и «Ничего не найдено»). */
+const QUICK_QUERIES = {
+  student: ['Сертификаты', 'Домашние задания', 'Профиль'],
+  teacher: ['Проверка работ', 'Студенты', 'Курсы'],
+  admin: ['Пользователи', 'Категории', 'Курсы'],
+}
+
+export const quickQueries = (role) => QUICK_QUERIES[role] ?? QUICK_QUERIES.student
 
 /** Популярные запросы для пустого поля: записи, помеченные popular. */
 export function popularEntries(index, limit = 3) {
@@ -205,6 +218,9 @@ export function searchIndex(index, query, limit = MAX_RESULTS) {
 
   return groupResults(best.map((row) => row.item))
 }
+
+/** Все результаты без ограничения по числу (для страницы поиска), сгруппированные как searchIndex. */
+export const searchAll = (index, query) => searchIndex(index, query, Infinity)
 
 /** Раскладывает записи по группам в порядке GROUPS и нумерует их сквозным position. */
 export function groupResults(items) {

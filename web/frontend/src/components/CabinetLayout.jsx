@@ -1,4 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom'
+import { CabinetSearchContext } from '../hooks/useCabinetSearchIndex'
 import CabinetSearch from './CabinetSearch'
 import Logo from './Logo'
 import NotificationsMenu from './NotificationsMenu'
@@ -15,8 +16,8 @@ import './CabinetLayout.css'
  * user: { name, roleLabel, avatarUrl? }
  * extraUserLinks: [{ label, to }] — пункты выпадающего меню пользователя после «Профиля»
  * notifications: { items, onReadAll } — необязательно
- * search: { placeholder, index, fallbackTo } — необязательно; index — из buildIndex() (utils/cabinetSearch),
- *   по Enter без выбранного результата — переход на `${fallbackTo}?q=...`
+ * search: { placeholder, index } — необязательно; index — из buildIndex() (utils/cabinetSearch),
+ *   раздаётся потомкам через CabinetSearchContext (страница /search); по Enter — переход на /search?q=...
  */
 export default function CabinetLayout({
   menu,
@@ -40,7 +41,6 @@ export default function CabinetLayout({
               <CabinetSearch
                 placeholder={search.placeholder}
                 index={search.index}
-                fallbackTo={search.fallbackTo}
                 onAction={(name) => name === 'logout' && onLogout()}
               />
             )}
@@ -83,7 +83,11 @@ export default function CabinetLayout({
         </nav>
       </header>
 
-      <main className="cabinet__main">{children}</main>
+      <main className="cabinet__main">
+        <CabinetSearchContext.Provider value={search?.index ?? null}>
+          {children}
+        </CabinetSearchContext.Provider>
+      </main>
 
       <SiteFooter note={user.roleLabel} />
     </div>

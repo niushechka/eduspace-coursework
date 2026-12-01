@@ -30,6 +30,7 @@ export function toSessionUser(apiUser) {
   return {
     ...apiUser,
     middleName: apiUser.middleName ?? '',
+    avatarUrl: apiUser.avatarUrl ?? null,
     phone: extras.phone ?? '',
     about: extras.about ?? '',
     since,

@@ -81,6 +81,8 @@ function createClient(baseUrl) {
     get: (path, opts) => client.request('GET', path, opts),
     post: (path, body, opts) => client.request('POST', path, { ...opts, body }),
     patch: (path, body, opts) => client.request('PATCH', path, { ...opts, body }),
+    put: (path, body, opts) => client.request('PUT', path, { ...opts, body }),
+    delete: (path, opts) => client.request('DELETE', path, opts),
   }
   return client
 }

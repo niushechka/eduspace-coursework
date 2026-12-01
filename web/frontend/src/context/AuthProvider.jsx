@@ -32,7 +32,6 @@ export default function AuthProvider({ children }) {
   const [accessToken, setAccessToken] = useState(null)
   const [ready, setReady] = useState(false)
   const [notice, setNotice] = useState('')
-  const [avatarUrl, setAvatarUrl] = useState(null)
   const tokenRef = useRef(null)
 
   const setToken = useCallback((token) => {
@@ -54,7 +53,6 @@ export default function AuthProvider({ children }) {
   const closeSession = useCallback(() => {
     setToken(null)
     setUser(null)
-    setAvatarUrl(null)
   }, [setToken])
 
   // HTTP-клиент берёт токен из памяти и сообщает о потере сессии
@@ -151,6 +149,27 @@ export default function AuthProvider({ children }) {
     [],
   )
 
+  /** Фото профиля: dataUrl — уже сжатый клиентом JPEG; сервер возвращает обновлённого пользователя. */
+  const uploadAvatar = useCallback(async (dataUrl) => {
+    try {
+      const data = await api.put('/api/auth/me/avatar', { image: dataUrl })
+      setUser(toSessionUser(data.user))
+      return { ok: true }
+    } catch (error) {
+      return toFailure(error)
+    }
+  }, [])
+
+  const removeAvatar = useCallback(async () => {
+    try {
+      const data = await api.delete('/api/auth/me/avatar')
+      setUser(toSessionUser(data.user))
+      return { ok: true }
+    } catch (error) {
+      return toFailure(error)
+    }
+  }, [])
+
   const changePassword = useCallback(async (currentPassword, newPassword) => {
     try {
       await api.post('/api/auth/change-password', { currentPassword, newPassword })
@@ -174,10 +193,11 @@ export default function AuthProvider({ children }) {
       logout,
       updateProfile,
       changePassword,
-      avatarUrl,
-      setAvatarUrl,
+      uploadAvatar,
+      removeAvatar,
+      avatarUrl: user?.avatarUrl ?? null,
     }),
-    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, changePassword, avatarUrl],
+    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, changePassword, uploadAvatar, removeAvatar],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -158,7 +158,7 @@ describe('GET /api/auth/me', () => {
     assert.equal(res.status, 200)
     assert.deepEqual(
       Object.keys(res.body.user).sort(),
-      ['createdAt', 'email', 'firstName', 'id', 'lastName', 'middleName', 'role', 'status'],
+      ['avatarUrl', 'createdAt', 'email', 'firstName', 'id', 'lastName', 'middleName', 'role', 'status'],
     )
     assert.equal(res.body.user.firstName, 'Анна')
   })

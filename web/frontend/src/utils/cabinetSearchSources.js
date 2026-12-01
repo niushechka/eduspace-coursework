@@ -17,6 +17,8 @@ export function studentSources(data, catalogCourses) {
       title: course.title,
       category: course.category,
       teacher: course.teacher,
+      level: course.level,
+      hours: course.hours,
       to: enrolled.has(course.slug) ? `/courses/${course.slug}` : byQuery('/catalog', course.title),
     })),
     items: enrolledCourses(data).flatMap((course) =>

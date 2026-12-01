@@ -12,7 +12,11 @@ export function userStatus(user) {
   return 'active'
 }
 
-export function toPublicUser(user) {
+/**
+ * @param {object} user запись users (+ role)
+ * @param {{ avatar?: boolean }} [opts] avatar: false — не добавлять avatarUrl (списки, где колонка не загружается)
+ */
+export function toPublicUser(user, { avatar = true } = {}) {
   return {
     id: user.id,
     firstName: user.firstName,
@@ -22,5 +26,6 @@ export function toPublicUser(user) {
     role: user.role.code,
     status: userStatus(user),
     createdAt: user.createdAt,
+    ...(avatar ? { avatarUrl: user.avatar ?? null } : {}),
   }
 }

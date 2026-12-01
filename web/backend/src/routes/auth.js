@@ -1,5 +1,5 @@
 // Маршруты /api/auth: регистрация, вход, обновление и отзыв сессий, профиль, смена пароля.
-import { Router } from 'express'
+import express, { Router } from 'express'
 
 export function createAuthRouter({ config, authService, tokens, authenticate }) {
   const router = Router()
@@ -69,13 +69,24 @@ export function createAuthRouter({ config, authService, tokens, authenticate }) 
     res.status(204).end()
   })
 
-  router.get('/me', authenticate, (req, res) => {
-    res.json({ user: req.user })
+  router.get('/me', authenticate, async (req, res) => {
+    res.json({ user: await authService.getProfile(req.user.id) })
   })
 
   router.patch('/me', authenticate, async (req, res) => {
     const user = await authService.updateProfile(req.user.id, req.body)
     res.json({ user })
+  })
+
+  // Фото профиля: { image: "data:image/jpeg;base64,..." }. Лимит тела — только на этом маршруте
+  // (глобальный express.json его пропускает), парсинг после authenticate.
+  router.put('/me/avatar', authenticate, express.json({ limit: config.avatarBodyLimit }), async (req, res) => {
+    const user = await authService.setAvatar(req.user.id, req.body?.image)
+    res.json({ user })
+  })
+
+  router.delete('/me/avatar', authenticate, async (req, res) => {
+    res.json({ user: await authService.removeAvatar(req.user.id) })
   })
 
   router.post('/change-password', authenticate, async (req, res) => {

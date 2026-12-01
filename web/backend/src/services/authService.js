@@ -8,11 +8,12 @@ import {
   validateRegistration,
 } from '../validation.js'
 import { dummyVerify, hashPassword, verifyPassword } from './password.js'
+import { parseAvatarDataUrl } from './avatar.js'
 import { toPublicUser } from './userMapper.js'
 
 const INVALID_CREDENTIALS = 'Неверный email или пароль'
 
-export function createAuthService({ prisma, tokens, limiter }) {
+export function createAuthService({ prisma, tokens, limiter, config }) {
   const findUserById = (id) => prisma.user.findUnique({ where: { id }, include: { role: true } })
 
   async function register(body, meta) {
@@ -95,6 +96,22 @@ export function createAuthService({ prisma, tokens, limiter }) {
     return toPublicUser(user)
   }
 
+  /** Профиль вместе с фото (authenticate фото не загружает). */
+  async function getProfile(userId) {
+    return toPublicUser(await findUserById(userId))
+  }
+
+  async function setAvatar(userId, image) {
+    const avatar = parseAvatarDataUrl(image, config.avatarMaxBytes)
+    const user = await prisma.user.update({ where: { id: userId }, data: { avatar }, include: { role: true } })
+    return toPublicUser(user)
+  }
+
+  async function removeAvatar(userId) {
+    const user = await prisma.user.update({ where: { id: userId }, data: { avatar: null }, include: { role: true } })
+    return toPublicUser(user)
+  }
+
   async function changePassword(userId, sid, { currentPassword, newPassword } = {}) {
     // Перебор текущего пароля ограничиваем тем же лимитером (ключ по пользователю)
     await limiter.assertNotLocked('pwd', String(userId))
@@ -124,5 +141,5 @@ export function createAuthService({ prisma, tokens, limiter }) {
     return { user: toPublicUser(result.user), session: result }
   }
 
-  return { register, login, refresh, updateProfile, changePassword, findUserById }
+  return { register, login, refresh, updateProfile, getProfile, setAvatar, removeAvatar, changePassword, findUserById }
 }

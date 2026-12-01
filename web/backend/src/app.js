@@ -45,7 +45,9 @@ export function createApp({ prisma, config }) {
     })
   }
 
-  app.use(express.json({ limit: config.bodyLimit }))
+  // Для загрузки фото профиля свой, больший лимит тела (см. routes/auth.js)
+  const jsonParser = express.json({ limit: config.bodyLimit })
+  app.use((req, res, next) => (req.path === '/api/auth/me/avatar' ? next() : jsonParser(req, res, next)))
   app.use(cookieParser())
 
   // Служебный эндпоинт для healthcheck (Docker, Nginx, мониторинг)
@@ -60,7 +62,7 @@ export function createApp({ prisma, config }) {
 
   const tokens = createTokenService({ prisma, config })
   const limiter = createLoginLimiter({ prisma, config })
-  const authService = createAuthService({ prisma, tokens, limiter })
+  const authService = createAuthService({ prisma, tokens, limiter, config })
   const authenticate = createAuthenticate({ prisma, tokens })
 
   app.use('/api', originCheck(config))
