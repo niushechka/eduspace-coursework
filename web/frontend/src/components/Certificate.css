@@ -1,8 +1,8 @@
 .certificate {
   margin: 0;
   padding: 6px;
-  background: var(--pal);
-  border: 1.5px solid var(--abyss);
+  background: transparent;
+  border: 1.5px solid var(--surface-border);
   border-radius: var(--radius-card);
 }
 

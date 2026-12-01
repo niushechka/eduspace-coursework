@@ -34,8 +34,8 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-card);
   overflow: hidden;
 }

@@ -8,8 +8,8 @@
 }
 
 .crs__item {
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-card);
 }
 

@@ -17,7 +17,7 @@
   overflow-y: auto;
   color: var(--abyss);
   background: var(--pal);
-  border: 1px solid var(--line);
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-card);
 }
 

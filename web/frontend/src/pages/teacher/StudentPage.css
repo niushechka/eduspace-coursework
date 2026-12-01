@@ -170,13 +170,12 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin-bottom: 28px;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-card);
 }
 
 .sp__stat {
   padding: 16px 20px;
-  background: var(--paper);
 }
 
 .sp__stat + .sp__stat {
@@ -228,7 +227,7 @@
 .viol {
   margin-top: 16px;
   padding: 16px 18px;
-  background: var(--paper);
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
@@ -326,8 +325,8 @@
 
 .stest {
   overflow: hidden;
-  background: var(--paper);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 1px solid var(--surface-border);
   border-radius: var(--radius-card);
 }
 
@@ -468,7 +467,7 @@
 /* Динамика */
 .trend {
   padding: 12px 14px;
-  background: var(--pal);
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: var(--radius-block);
 }
@@ -573,7 +572,7 @@
 
 .q {
   padding: 12px 14px;
-  background: var(--pal);
+  background: transparent;
   border: 1px solid var(--line);
   border-left-width: 3px;
   border-radius: var(--radius-block);
@@ -658,7 +657,7 @@
   gap: 4px 12px;
   padding: 8px 12px;
   font-size: 15px;
-  background: var(--paper);
+  background: transparent;
   border: 1px solid var(--line);
   border-radius: var(--radius-block);
 }

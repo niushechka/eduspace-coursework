@@ -50,8 +50,8 @@
 
 .player__aside {
   padding: 20px 0;
-  background: var(--paper);
-  border-right: 1px solid var(--line);
+  background: transparent;
+  border-right: 1px solid var(--surface-border);
 }
 
 .player__main {
@@ -146,7 +146,7 @@
     max-height: 340px;
     overflow-y: auto;
     border-right: none;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--surface-border);
   }
 
   .player__main {
