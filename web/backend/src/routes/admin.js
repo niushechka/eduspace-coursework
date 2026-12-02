@@ -82,7 +82,47 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     res.json({ user: toPublicUser(updated, { avatar: false }) })
   })
 
-  // ------------------------------------------------------------------ категории
+  
+
+  // POST /api/admin/users/:id/reject-teacher
+  // Отклонить заявку: письмо заявителю + удаление pending-аккаунта (учётка не создаётся / не активируется).
+  // Не путать с блокировкой: заблокированный пользователь остаётся в БД.
+  router.post('/users/:id/reject-teacher', async (req, res) => {
+    const id = toId(req.params.id)
+    if (!id) throw badRequest('Некорректный идентификатор пользователя')
+    if (id === req.user.id) throw conflict('Нельзя отклонить собственную заявку', undefined, 'SELF_STATUS_CHANGE')
+
+    const target = await prisma.user.findUnique({
+      where: { id },
+      include: { role: true, _count: { select: { taughtCourses: true } } },
+      omit: { avatar: true },
+    })
+    if (!target) throw notFound('Пользователь не найден')
+    if (target.role.code !== 'teacher' || target.teacherApproved) {
+      throw badRequest('Отклонить можно только заявку преподавателя, ожидающую проверки', {
+        status: 'Только pending-преподаватель',
+      })
+    }
+    if (target._count.taughtCourses > 0) {
+      throw conflict('У пользователя есть курсы — отклонить заявку удалением нельзя', undefined, 'TEACHER_HAS_COURSES')
+    }
+
+    const snapshot = {
+      id: target.id,
+      email: target.email,
+      firstName: target.firstName,
+      lastName: target.lastName,
+      middleName: target.middleName,
+    }
+
+    await tokens.revokeAllForUser(id)
+    await prisma.user.delete({ where: { id } })
+    // Письмо после удаления: сбой SMTP не откатывает отклонение; без SMTP — лог в mailer.
+    const mail = await mailer.sendTeacherApplicationRejected(snapshot)
+
+    res.json({ ok: true, rejectedUserId: snapshot.id, email: snapshot.email, mailSent: Boolean(mail?.sent) })
+  })
+// ------------------------------------------------------------------ категории
 
   const categoryDto = (c) => ({
     id: c.id,

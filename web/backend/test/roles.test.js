@@ -75,6 +75,45 @@ describe('доступ по ролям', () => {
     assert.equal(ping.body.ok, true)
   })
 
+  it('отклонение заявки преподавателя удаляет аккаунт и не блокирует', async () => {
+    const teacher = await registerAs('teacher', 'reject.me@mail.ru')
+    const admin = await loginAdmin()
+
+    const rejected = await admin.client.post(`/api/admin/users/${teacher.user.id}/reject-teacher`, undefined, {
+      token: admin.token,
+    })
+    assert.equal(rejected.status, 200)
+    assert.equal(rejected.body.ok, true)
+    assert.equal(rejected.body.email, 'reject.me@mail.ru')
+    assert.equal(rejected.body.mailSent, false) // без SMTP — лог/fallback
+
+    const gone = await ctx.prisma.user.findUnique({ where: { id: teacher.user.id } })
+    assert.equal(gone, null)
+
+    const login = await ctx.client().post('/api/auth/login', { email: 'reject.me@mail.ru', password: 'Passw0rdOk1' })
+    assert.equal(login.status, 401)
+
+    const pending = await admin.client.get('/api/admin/users?status=pending', { token: admin.token })
+    assert.equal(pending.body.total, 0)
+
+    // повторная регистрация с тем же email снова возможна
+    const again = await ctx.client().post('/api/auth/register', validStudent({ role: 'teacher', email: 'reject.me@mail.ru' }))
+    assert.equal(again.status, 201)
+  })
+
+  it('reject-teacher отклоняет только pending-преподавателя', async () => {
+    const student = await registerAs('student', 's.reject@mail.ru')
+    const teacher = await registerAs('teacher', 't.reject@mail.ru')
+    const admin = await loginAdmin()
+    const post = (id) => admin.client.post(`/api/admin/users/${id}/reject-teacher`, undefined, { token: admin.token })
+
+    assert.equal((await post(student.user.id)).status, 400)
+    await admin.client.patch(`/api/admin/users/${teacher.user.id}/status`, { status: 'active' }, { token: admin.token })
+    assert.equal((await post(teacher.user.id)).status, 400)
+    assert.equal((await post(admin.user.id)).status, 409)
+    assert.equal((await post(9999)).status, 404)
+  })
+
   it('администратор не имеет доступа к teacher-эндпоинтам (роль не совпадает)', async () => {
     const admin = await loginAdmin()
     assert.equal((await admin.client.get('/api/teacher/ping', { token: admin.token })).status, 403)
