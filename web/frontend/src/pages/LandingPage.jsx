@@ -5,6 +5,7 @@ import Eyebrow from '../components/Eyebrow'
 import SectionTitle from '../components/SectionTitle'
 import SiteFooter from '../components/SiteFooter'
 import SiteHeader from '../components/SiteHeader'
+import TeacherRegisterCta from '../components/TeacherRegisterCta'
 import {
   categoryTiles,
   learningSteps,
@@ -34,9 +35,7 @@ export default function LandingPage() {
             </p>
             <div className="landing__cta">
               <Button to="/catalog">Выбрать курс</Button>
-              <Button kind="secondary" to="/register?role=teacher">
-                Я преподаватель
-              </Button>
+              <TeacherRegisterCta kind="secondary">Я преподаватель</TeacherRegisterCta>
             </div>
           </div>
 

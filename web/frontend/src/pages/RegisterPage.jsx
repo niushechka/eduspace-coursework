@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import AuthLayout from '../components/AuthLayout'
 import Button from '../components/Button'
@@ -13,6 +13,8 @@ const ROLES = [
   { value: 'teacher', title: 'Преподаватель', description: 'После проверки администратором' },
 ]
 
+const roleFromSearch = (params) => (params.get('role') === 'teacher' ? 'teacher' : 'student')
+
 export default function RegisterPage() {
   const navigate = useNavigate()
   const { user, register } = useAuth()
@@ -25,11 +27,17 @@ export default function RegisterPage() {
     email: '',
     password: '',
     passwordConfirm: '',
-    role: searchParams.get('role') === 'teacher' ? 'teacher' : 'student',
+    role: roleFromSearch(searchParams),
   })
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  // CTA «Я преподаватель» / «Стать преподавателем» → /register?role=teacher
+  useEffect(() => {
+    if (searchParams.get('role') !== 'teacher') return
+    setValues((prev) => (prev.role === 'teacher' ? prev : { ...prev, role: 'teacher' }))
+  }, [searchParams])
 
   const setValue = (name) => (event) => {
     setValues((prev) => ({ ...prev, [name]: event.target.value }))
