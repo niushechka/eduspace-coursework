@@ -282,7 +282,7 @@ export default function TestRunner({
               </p>
               <p className="submit__warn">После отправки изменить ответы нельзя.</p>
               {submitError && (
-                <p className="notice notice--danger" role="alert">
+                <p className="runner__invalid" role="alert">
                   {submitError}
                 </p>
               )}
@@ -375,12 +375,12 @@ export default function TestRunner({
       </div>
 
       {returnNotice && (
-        <div className="notice" role="presentation">
+        <div className="runner-notice" role="presentation">
           <div
-            className="notice__box"
+            className="runner-notice__box"
             role="alertdialog"
             aria-modal="true"
-            aria-labelledby="notice-title"
+            aria-labelledby="runner-notice-title"
             onKeyDown={(event) => {
               if (event.key === 'Tab') {
                 event.preventDefault()
@@ -388,7 +388,7 @@ export default function TestRunner({
               }
             }}
           >
-            <p id="notice-title" className="notice__text">
+            <p id="runner-notice-title" className="runner-notice__text">
               Попытка не будет засчитана
             </p>
             <Button ref={noticeButtonRef} kind="dark" onClick={() => setReturnNotice(false)}>
