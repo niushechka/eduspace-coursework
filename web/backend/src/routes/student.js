@@ -21,7 +21,9 @@ import {
   publicVideoUrl,
   readStoredLessonVideo,
 } from '../services/lessonVideo.js'
-import { fullName, notify, toNotificationDto } from '../services/notifications.js'
+import { fullName } from '../services/names.js'
+import { listNotifications, notify, toNotificationDto } from '../services/notifications.js'
+import { parseLimit } from '../services/pagination.js'
 import { INVALID_REASON, INVALID_STATUS_LABEL, INVALIDATING_TYPES, VIOLATION_TYPES, normalizeViolationType } from '../services/scoring.js'
 import { submissionInclude, toSubmissionDto } from '../services/submissions.js'
 
@@ -702,13 +704,8 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
   // ------------------------------------------------------------------ уведомления
 
   router.get('/notifications', ...anyRole, async (req, res) => {
-    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 30))
-    const where = { userId: req.user.id }
-    const [items, unread] = await Promise.all([
-      prisma.notification.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit }),
-      prisma.notification.count({ where: { ...where, readAt: null } }),
-    ])
-    res.json({ items: items.map(toNotificationDto), unread })
+    const limit = parseLimit(req.query, { fallback: 30, max: 100 })
+    res.json(await listNotifications(prisma, req.user.id, { limit }))
   })
 
   router.post('/notifications/read-all', ...anyRole, async (req, res) => {

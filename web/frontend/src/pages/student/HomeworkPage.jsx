@@ -17,7 +17,7 @@ import StudentLayout from '../../components/StudentLayout'
 import Tag from '../../components/Tag'
 import { useStudentData } from '../../context/useStudentData'
 import { TEXT_FIELD, describeFileFormats, formatExtensions, normalizeFormats } from '../../utils/answerFormats'
-import { formatSize } from '../../utils/format'
+import { formatDateTime, formatSize } from '../../utils/format'
 import {
   continuePath,
   flattenModules,
@@ -26,7 +26,6 @@ import {
   itemExecutePath,
   itemPath,
 } from '../../utils/learning'
-import { formatDateTime } from '../../utils/proctoring'
 import NotFoundPage from '../NotFoundPage'
 import CourseTree from './CourseTree'
 import './HomeworkPage.css'

@@ -3,9 +3,6 @@ export async function notify(prisma, userId, { kind = 'info', title, body = null
   return prisma.notification.create({ data: { userId, kind, title, body, link } })
 }
 
-export const fullName = (u) => [u.lastName, u.firstName, u.middleName].filter(Boolean).join(' ')
-export const shortName = (u) => [u.lastName, u.firstName].filter(Boolean).join(' ')
-
 export const toNotificationDto = (n) => ({
   id: n.id,
   kind: n.kind,
@@ -16,3 +13,13 @@ export const toNotificationDto = (n) => ({
   read: n.readAt !== null,
   createdAt: n.createdAt,
 })
+
+/** Список уведомлений пользователя + число непрочитанных (для кабинетов). */
+export async function listNotifications(prisma, userId, { limit = 30, kind } = {}) {
+  const where = { userId, ...(kind ? { kind } : {}) }
+  const [items, unread] = await Promise.all([
+    prisma.notification.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit }),
+    prisma.notification.count({ where: { userId, readAt: null } }),
+  ])
+  return { items: items.map(toNotificationDto), unread }
+}

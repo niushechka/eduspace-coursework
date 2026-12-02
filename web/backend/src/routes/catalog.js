@@ -5,7 +5,8 @@ import { badRequest, notFound } from '../errors.js'
 import { toId } from '../validation.js'
 import { ACTIVE_ENROLLMENT, decorateForStudent, loadStructure, loadStudentState } from '../services/curriculum.js'
 import { courseInclude, LEVELS, slugify, teacherName, toCourseDto } from '../services/dto.js'
-import { fullName } from '../services/notifications.js'
+import { fullName } from '../services/names.js'
+import { parseLimit, parsePage } from '../services/pagination.js'
 
 export const DURATIONS = {
   short: (hours) => hours <= 20,
@@ -143,8 +144,8 @@ export function createCatalogRouter({ prisma, authenticate }) {
         { teacher: { AND: tokens.map(teacherNameMatch) } },
       ]
     }
-    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
-    const perPage = Math.min(100, Math.max(1, Number.parseInt(req.query.perPage, 10) || 50))
+    const page = parsePage(req.query)
+    const perPage = parseLimit(req.query, { fallback: 50, max: 100, key: 'perPage' })
 
     // Курсов немного, поэтому фильтр по длительности и сортировка по популярности — в памяти
     let courses = (await prisma.course.findMany({ where, orderBy: { id: 'asc' }, include: courseInclude })).map(toCourseDto)

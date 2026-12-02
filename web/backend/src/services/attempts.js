@@ -2,7 +2,8 @@
 // Правильные ответы и пояснения студенту не отдаются, пока у него нет зачтённой попытки по этому тесту.
 // Недействительная попытка (invalid): студенту не отдаются ни вопросы, ни выбранные ответы.
 import { gradeAttempt, INVALID_REASON, INVALID_STATUS_LABEL, isPassed } from './scoring.js'
-import { fullName, notify } from './notifications.js'
+import { fullName } from './names.js'
+import { notify } from './notifications.js'
 import { syncCompletion } from './curriculum.js'
 
 /** Запас времени на сетевую задержку при завершении по таймеру. */

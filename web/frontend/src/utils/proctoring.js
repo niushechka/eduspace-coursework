@@ -93,19 +93,8 @@ export const bestCounted = (attempts) =>
     .filter(countsForProgress)
     .reduce((acc, attempt) => (!acc || attempt.correct > acc.correct ? attempt : acc), null)
 
-/** «2026-11-30T14:05:00Z» → «14:05:09»; для таймлайна нарушений. */
-export function formatClockTime(iso) {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
-
-export function formatDateTime(iso) {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
-  return `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
-}
+// Дата/время — в format.js; реэкспорт для старых импортов из proctoring.
+export { formatClockTime, formatDateTime } from './format'
 
 /** 4500 → «5 с», 75000 → «1 мин 15 с». */
 export function formatAway(ms) {

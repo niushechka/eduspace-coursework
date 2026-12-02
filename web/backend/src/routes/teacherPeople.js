@@ -5,7 +5,9 @@ import { toId } from '../validation.js'
 import { toAttemptSummary, toViolationDto } from '../services/attempts.js'
 import { loadGrades, loadStructure, loadStudentState, summarizeGrades, courseProgress, syncCompletion, spendsAttempt, toUiSubmissionStatus, SUBMISSION_STATUS_LABEL } from '../services/curriculum.js'
 import { toAttachmentDto } from '../services/files.js'
-import { fullName, notify, toNotificationDto } from '../services/notifications.js'
+import { fullName } from '../services/names.js'
+import { listNotifications, notify, toNotificationDto } from '../services/notifications.js'
+import { parseLimit } from '../services/pagination.js'
 import { submissionInclude, toSubmissionDto } from '../services/submissions.js'
 
 const STUDENT_SELECT = { id: true, firstName: true, lastName: true, middleName: true, email: true, isBlocked: true }
@@ -452,13 +454,9 @@ export function createTeacherPeopleRouter({ prisma, ownCourse }) {
 
   // Уведомления преподавателя: заявки, новые работы и нарушения на тестах («Нарушение на тесте: ФИО — тест»)
   router.get('/notifications', async (req, res) => {
-    const where = { userId: req.user.id, ...(typeof req.query.kind === 'string' ? { kind: req.query.kind } : {}) }
-    const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 50))
-    const [items, unread] = await Promise.all([
-      prisma.notification.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit }),
-      prisma.notification.count({ where: { userId: req.user.id, readAt: null } }),
-    ])
-    res.json({ items: items.map(toNotificationDto), unread })
+    const limit = parseLimit(req.query, { fallback: 50, max: 200 })
+    const kind = typeof req.query.kind === 'string' ? req.query.kind : undefined
+    res.json(await listNotifications(prisma, req.user.id, { limit, kind }))
   })
 
   return router

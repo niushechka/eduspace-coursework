@@ -1,5 +1,5 @@
 // Представление курсов для API (общие поля каталога, кабинета преподавателя и администратора).
-import { fullName } from './notifications.js'
+import { fullName } from './names.js'
 
 export const LEVELS = ['Начальный', 'Средний', 'Продвинутый']
 

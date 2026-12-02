@@ -29,18 +29,25 @@ export function formatClock(totalSeconds) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
-/** Текущие дата и время → «1 декабря, 18:40». Вызывать только из обработчиков событий. */
-export function nowLabel() {
-  const now = new Date()
-  const date = now.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
-  const time = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-  return `${date}, ${time}`
-}
-
 /** Приветствие по времени суток. */
 export function greeting(hour) {
   if (hour < 5) return 'Доброй ночи'
   if (hour < 12) return 'Доброе утро'
   if (hour < 18) return 'Добрый день'
   return 'Добрый вечер'
+}
+
+/** «2026-11-30T14:05:00Z» → «14:05:09». */
+export function formatClockTime(iso) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  return date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
+
+/** ISO → «30 ноября, 14:05». */
+export function formatDateTime(iso) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return '—'
+  const day = date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
+  return `${day}, ${date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`
 }
