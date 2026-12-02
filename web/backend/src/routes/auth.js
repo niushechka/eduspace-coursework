@@ -94,5 +94,15 @@ export function createAuthRouter({ config, authService, tokens, authenticate }) 
     res.json({ message: 'Пароль изменён. На остальных устройствах выполнен выход' })
   })
 
+  router.post('/forgot-password', async (req, res) => {
+    const result = await authService.requestPasswordReset(req.body ?? {}, metaOf(req))
+    res.json(result)
+  })
+
+  router.post('/reset-password', async (req, res) => {
+    const result = await authService.resetPassword(req.body ?? {}, metaOf(req))
+    res.json(result)
+  })
+
   return router
 }

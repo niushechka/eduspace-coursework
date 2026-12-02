@@ -100,10 +100,28 @@
   font-weight: 600;
   color: var(--truffle);
   cursor: pointer;
+  text-decoration: none;
 }
 
 .auth-form__link:hover {
   text-decoration: underline;
+}
+
+.auth-form__hint {
+  margin: 0 0 18px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.auth-form__success {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--blue);
+  background: var(--soft);
 }
 
 .auth-form__link--soft {

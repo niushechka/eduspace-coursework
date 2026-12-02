@@ -104,6 +104,12 @@ export function loadConfig(overrides = {}) {
       maxAttempts: toInt(env.LOGIN_MAX_ATTEMPTS, 5),
       lockMinutes: toInt(env.LOGIN_LOCK_MINUTES, 15),
     },
+    // Сброс пароля: TTL ссылки и лимит запросов (тот же LoginAttempt, ключ pwdreset|…)
+    passwordReset: {
+      ttlMinutes: toInt(env.PASSWORD_RESET_TTL_MINUTES, 60),
+      maxAttempts: toInt(env.PASSWORD_RESET_MAX_ATTEMPTS, 5),
+      lockMinutes: toInt(env.PASSWORD_RESET_LOCK_MINUTES, 15),
+    },
     // Общий лимит запросов к /api/auth с одного IP
     authRateLimit: {
       windowMs: toInt(env.AUTH_RATE_WINDOW_MS, 15 * 60 * 1000),

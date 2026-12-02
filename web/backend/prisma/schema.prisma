@@ -111,6 +111,7 @@ model User {
   // ДОПОЛНЕНИЕ К ДИАГРАММЕ (см. миграцию auth_extras)
   teacherApproved Boolean        @default(false) @map("teacher_approved")
   refreshTokens   RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
 
   unblockRequests         CourseUnblockRequest[] @relation("UnblockRequestTeacher")
   resolvedUnblockRequests CourseUnblockRequest[] @relation("UnblockRequestResolver")
@@ -463,6 +464,24 @@ model LoginAttempt {
   updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("login_attempts")
+}
+
+// Одноразовые токены сброса пароля (хранится только HMAC-хэш). ДОПОЛНЕНИЕ К ДИАГРАММЕ.
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  ip        String?   @db.VarChar(64)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 // ------------------------------------------------------------------ ДОПОЛНЕНИЕ К ДИАГРАММЕ: данные приложения

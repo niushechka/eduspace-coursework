@@ -31,9 +31,15 @@ export async function startTestServer(deep = {}) {
     prisma,
     config,
     baseUrl,
+    app,
+    /** Письма, накопленные mailer.outbox в режиме test. */
+    get mailer() {
+      return app.locals.mailer
+    },
     async resetDb() {
       // CASCADE очищает все зависимые таблицы; справочник roles остаётся
       await prisma.$executeRawUnsafe('TRUNCATE "users", "categories", "login_attempts" RESTART IDENTITY CASCADE')
+      app.locals.mailer?.outbox?.splice(0)
     },
     async stop() {
       await new Promise((resolve) => server.close(resolve))

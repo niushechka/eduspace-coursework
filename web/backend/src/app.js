@@ -69,8 +69,17 @@ export function createApp({ prisma, config }) {
 
   const tokens = createTokenService({ prisma, config })
   const limiter = createLoginLimiter({ prisma, config })
+  const resetLimiter = createLoginLimiter({
+    prisma,
+    config: {
+      loginLimit: {
+        maxAttempts: config.passwordReset.maxAttempts,
+        lockMinutes: config.passwordReset.lockMinutes,
+      },
+    },
+  })
   const mailer = createMailer({ config })
-  const authService = createAuthService({ prisma, tokens, limiter, config })
+  const authService = createAuthService({ prisma, tokens, limiter, resetLimiter, mailer, config })
   const authenticate = createAuthenticate({ prisma, tokens })
 
   app.use('/api', originCheck(config))
@@ -88,9 +97,15 @@ export function createApp({ prisma, config }) {
   app.use(notFoundHandler)
   app.use(errorHandler(config))
 
+  // Для тестов: доступ к outbox писем
+  app.locals.mailer = mailer
   // Для фоновой очистки в server.js
   app.locals.maintenance = async () => {
-    await Promise.all([tokens.purgeExpired(), limiter.purgeOld()])
+    await Promise.all([
+      tokens.purgeExpired(),
+      limiter.purgeOld(),
+      authService.purgeExpiredResetTokens(),
+    ])
   }
   return app
 }

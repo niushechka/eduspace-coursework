@@ -12,10 +12,12 @@ import HomeworkPage from './pages/student/HomeworkPage'
 import LandingPage from './pages/LandingPage'
 import LearningRedirect from './pages/student/LearningRedirect'
 import LessonPage from './pages/student/LessonPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
 import ProfileRoute from './pages/ProfileRoute'
 import RegisterPage from './pages/RegisterPage'
+import ResetPasswordPage from './pages/ResetPasswordPage'
 import SearchPage from './pages/search/SearchPage'
 import TeachersPage from './pages/TeachersPage'
 import TestPage from './pages/student/TestPage'
@@ -44,6 +46,8 @@ export default function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       {/* Каталог, преподаватели и проверка сертификатов — публичный SiteHeader (publicChrome) */}
       <Route path="/catalog" element={<CatalogPage />} />
       <Route path="/catalog/:courseId" element={<CourseDetailPage />} />

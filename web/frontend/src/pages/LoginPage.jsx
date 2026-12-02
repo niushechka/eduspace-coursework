@@ -104,10 +104,16 @@ export default function LoginPage() {
           >
             Запомнить меня
           </Check>
-          <button type="button" className="auth-form__link">
+          <Link to="/forgot-password" className="auth-form__link">
             Забыли пароль?
-          </button>
+          </Link>
         </div>
+
+        {location.state?.passwordReset && (
+          <p className="auth-form__success" role="status">
+            Пароль обновлён. Войдите с новым паролем.
+          </p>
+        )}
 
         {formError && (
           <p className="auth-form__error" role="alert">
