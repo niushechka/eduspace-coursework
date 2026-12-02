@@ -1,7 +1,13 @@
 // Маршруты администратора: пользователи (одобрение преподавателей, блокировка), категории, курсы и уроки.
 import { Router } from 'express'
 import { badRequest, conflict, notFound } from '../errors.js'
-import { toId } from '../validation.js'
+import {
+  assertValid,
+  normalizeEmail,
+  toId,
+  validateEmail,
+  validateName,
+} from '../validation.js'
 import { COURSE_STATUS_LABEL, displayStatus, slugify, teacherName } from '../services/dto.js'
 import { optInt, optString, parseCourseFields } from '../services/editor.js'
 import { fullName } from '../services/names.js'
@@ -52,7 +58,96 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
   })
 
   // PATCH /api/admin/users/:id/status  { status: 'active' | 'pending' | 'blocked' }
-  //   active  — одобрить преподавателя / разблокировать пользователя
+  //   active  — одобрить преподавателя / разблокировать пользовател
+
+  // PATCH /api/admin/users/:id  { firstName?, lastName?, middleName?, email?, role? }
+  // Редактирование профиля пользователя. Свою роль менять нельзя; последнего админа — тоже.
+  router.patch('/users/:id', async (req, res) => {
+    const id = toId(req.params.id)
+    if (!id) throw badRequest('Некорректный идентификатор пользователя')
+    const body = req.body ?? {}
+
+    const target = await prisma.user.findUnique({ where: { id }, include: { role: true }, omit: { avatar: true } })
+    if (!target) throw notFound('Пользователь не найден')
+
+    const data = {}
+    const errors = {}
+
+    for (const [key, label, required] of [
+      ['firstName', 'Имя', true],
+      ['lastName', 'Фамилия', true],
+      ['middleName', 'Отчество', false],
+    ]) {
+      if (body[key] === undefined) continue
+      errors[key] = validateName(body[key], label, { required })
+      data[key] = typeof body[key] === 'string' ? body[key].trim() || null : null
+    }
+
+    if (body.email !== undefined) {
+      errors.email = validateEmail(body.email)
+      data.email = normalizeEmail(body.email)
+    }
+
+    let nextRole = null
+    if (body.role !== undefined) {
+      if (!ROLE_CODES.includes(body.role)) {
+        errors.role = 'Допустимо: student, teacher, admin'
+      } else {
+        nextRole = body.role
+      }
+    }
+
+    assertValid(errors)
+
+    const roleChanging = nextRole !== null && nextRole !== target.role.code
+    if (roleChanging) {
+      if (id === req.user.id) {
+        throw conflict('Нельзя изменить собственную роль', { role: 'Свою роль менять нельзя' }, 'SELF_ROLE_CHANGE')
+      }
+      if (target.role.code === 'admin' && nextRole !== 'admin') {
+        const admins = await prisma.user.count({
+          where: { role: { code: 'admin' }, isBlocked: false },
+        })
+        if (admins <= 1) {
+          throw conflict(
+            'Нельзя снять роль с единственного администратора',
+            { role: 'Нужен хотя бы один администратор' },
+            'LAST_ADMIN',
+          )
+        }
+      }
+      data.role = { connect: { code: nextRole } }
+      // назначение роли преподавателя админом = сразу одобрен; иначе сбрасываем флаг
+      data.teacherApproved = nextRole === 'teacher'
+    }
+
+    if (Object.keys(data).length === 0) throw badRequest('Нет данных для обновления')
+
+    if (data.email && data.email !== target.email) {
+      const taken = await prisma.user.findUnique({ where: { email: data.email }, select: { id: true } })
+      if (taken) {
+        throw conflict('Пользователь с таким email уже зарегистрирован', { email: 'Этот email уже занят' }, 'EMAIL_TAKEN')
+      }
+    }
+
+    let updated
+    try {
+      updated = await prisma.user.update({
+        where: { id },
+        data,
+        include: { role: true },
+        omit: { avatar: true },
+      })
+    } catch (err) {
+      if (err.code === 'P2002') {
+        throw conflict('Пользователь с таким email уже зарегистрирован', { email: 'Этот email уже занят' }, 'EMAIL_TAKEN')
+      }
+      throw err
+    }
+
+    res.json({ user: toPublicUser(updated, { avatar: false }) })
+  })
+я
   //   blocked — заблокировать (все сессии пользователя отзываются)
   //   pending — вернуть преподавателя в ожидание проверки
   router.patch('/users/:id/status', async (req, res) => {

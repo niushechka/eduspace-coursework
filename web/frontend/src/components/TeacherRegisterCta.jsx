@@ -64,6 +64,7 @@ export default function TeacherRegisterCta({ kind = 'secondary', children, ...re
           confirmLabel="Выйти и продолжить"
           confirmKind="dark"
           busy={busy}
+          busyLabel="Выходим…"
           onCancel={handleCancel}
           onConfirm={handleConfirm}
         />

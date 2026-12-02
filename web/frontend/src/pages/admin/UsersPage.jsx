@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import Avatar from '../../components/Avatar'
@@ -12,7 +12,8 @@ import SectionTitle from '../../components/SectionTitle'
 import Select from '../../components/Select'
 import Tabs from '../../components/Tabs'
 import Tag from '../../components/Tag'
-import ConfirmAction from '../../components/admin/ConfirmAction'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import AdminFlash from '../../components/admin/AdminFlash'
 import Pagination from '../../components/admin/Pagination'
 import { api } from '../../api/http'
 import { toAdminUser } from '../../api/mappers'
@@ -20,9 +21,11 @@ import { useAdminData } from '../../context/useAdminData'
 import { useAuth } from '../../context/useAuth'
 import { formatDate, roleMeta, roleOptions, statusMeta, userStatus } from '../../utils/admin'
 import { plural } from '../../utils/format'
+import { validateEmail, validateRequired } from '../../utils/validation'
 import './UsersPage.css'
 
 const PAGE_SIZE = 10
+const NAME_LIMIT = 50
 
 const roleFilter = [{ value: 'all', label: 'Все роли' }, ...roleOptions.map((role) => ({ value: role, label: roleMeta[role].label }))]
 const statusFilter = [
@@ -32,6 +35,36 @@ const statusFilter = [
   { value: 'blocked', label: statusMeta.blocked.label },
 ]
 
+const FIELD_LABELS = {
+  lastName: 'Фамилия',
+  firstName: 'Имя',
+  middleName: 'Отчество',
+  email: 'Email',
+  role: 'Роль',
+}
+
+const toEditorValues = (user) => ({
+  lastName: user.lastName ?? '',
+  firstName: user.firstName ?? '',
+  middleName: user.middleName ?? '',
+  email: user.email ?? '',
+  role: user.role,
+})
+
+const normalizeEditor = (values) => ({
+  lastName: values.lastName.trim(),
+  firstName: values.firstName.trim(),
+  middleName: values.middleName.trim(),
+  email: values.email.trim().toLowerCase(),
+  role: values.role,
+})
+
+function validateName(value, emptyMessage) {
+  const empty = validateRequired(value, emptyMessage)
+  if (empty) return empty
+  return value.trim().length > NAME_LIMIT ? `Не больше ${NAME_LIMIT} символов` : ''
+}
+
 function StatusCell({ user }) {
   const status = userStatus(user)
   if (status === 'active') return <span className="status-ok">{statusMeta.active.label}</span>
@@ -40,105 +73,290 @@ function StatusCell({ user }) {
 
 /**
  * Панель пользователя: remount по key сбрасывает её при выборе другого пользователя.
- * API умеет менять только статус (одобрить / вернуть на проверку / заблокировать),
- * поэтому имя, email и роль показываются только для чтения.
- * TODO: редактирование имени, email и роли — когда появится PATCH /admin/users/:id.
+ * Имя, email и роль сохраняются через PATCH /admin/users/:id; статус — отдельно.
  */
-function UserEditor({ user, isSelf, busy, onStatus, onClose }) {
+function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, onReject, onClose }) {
   const status = userStatus(user)
   const pending = status === 'pending'
   const isTeacher = user.role === 'teacher'
 
+  const [baseline, setBaseline] = useState(() => toEditorValues(user))
+  const [values, setValues] = useState(() => toEditorValues(user))
+  const [errors, setErrors] = useState({})
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [blockConfirmOpen, setBlockConfirmOpen] = useState(false)
+
+  const changedFields = useMemo(() => {
+    const next = normalizeEditor(values)
+    const prev = normalizeEditor(baseline)
+    return Object.keys(FIELD_LABELS).filter((key) => next[key] !== prev[key])
+  }, [values, baseline])
+  const isDirty = changedFields.length > 0
+  const changedLabels = changedFields.map((key) => FIELD_LABELS[key])
+  const displayName = [values.lastName, values.firstName, values.middleName].filter((part) => part.trim()).join(' ') || user.name
+
+  const setValue = (name) => (event) => {
+    setValues((prev) => ({ ...prev, [name]: event.target.value }))
+    setErrors((prev) => ({ ...prev, [name]: '', form: '' }))
+  }
+
+  const setRole = (role) => {
+    if (isSelf || busy || saving) return
+    setValues((prev) => ({ ...prev, role }))
+    setErrors((prev) => ({ ...prev, role: '', form: '' }))
+  }
+
+  const validate = () => {
+    const nextErrors = {
+      lastName: validateName(values.lastName, 'Введите фамилию'),
+      firstName: validateName(values.firstName, 'Введите имя'),
+      middleName: values.middleName.trim().length > NAME_LIMIT ? `Не больше ${NAME_LIMIT} символов` : '',
+      email: validateEmail(values.email),
+      role: roleOptions.includes(values.role) ? '' : 'Выберите роль',
+    }
+    setErrors(nextErrors)
+    return !Object.values(nextErrors).some(Boolean)
+  }
+
+  const requestSave = (event) => {
+    event.preventDefault()
+    if (busy || saving || !isDirty) return
+    if (!validate()) return
+    setConfirmOpen(true)
+  }
+
+  const closeConfirm = () => {
+    if (saving) return
+    setConfirmOpen(false)
+  }
+
+  const resetChanges = () => {
+    if (busy || saving || !isDirty) return
+    setValues(baseline)
+    setErrors({})
+    setConfirmOpen(false)
+  }
+
+  const confirmSave = async () => {
+    if (busy || saving || !isDirty) return
+    if (!validate()) {
+      setConfirmOpen(false)
+      return
+    }
+
+    const next = normalizeEditor(values)
+    const patch = {}
+    changedFields.forEach((key) => {
+      patch[key] = next[key]
+    })
+
+    const result = await onSave(user, patch)
+    if (!result?.ok) {
+      setConfirmOpen(false)
+      const fieldErrors = {}
+      ;['lastName', 'firstName', 'middleName', 'email', 'role'].forEach((name) => {
+        if (result?.fields?.[name]) fieldErrors[name] = result.fields[name]
+      })
+      setErrors({
+        ...fieldErrors,
+        form: Object.keys(fieldErrors).length > 0 ? '' : result?.error || 'Не удалось сохранить',
+      })
+      return
+    }
+
+    setBaseline(next)
+    setValues(next)
+    setErrors({})
+    setConfirmOpen(false)
+  }
+
+  const locked = busy || saving
+
   return (
     <Card>
-      <div className="admin-form">
+      <form className="admin-form" onSubmit={requestSave} noValidate>
         <div className="awho">
-          <Avatar name={user.name} size={48} tone={Number(user.id)} />
+          <Avatar name={displayName} size={48} tone={Number(user.id)} />
           <div className="awho__text">
-            <div className="uedit__name">{user.name}</div>
+            <div className="uedit__name">{displayName}</div>
             <StatusCell user={user} />
           </div>
         </div>
 
         {pending && (
-          <div className="notice" role="note">
-            <span className="notice__title">Заявка на роль преподавателя</span>
-            <span className="muted">Подана {formatDate(user.registeredAt)}</span>
+          <div className="uedit__notice" role="note">
+            <span className="uedit__notice-title">Заявка на роль преподавателя</span>
+            <span className="uedit__notice-meta">Подана {formatDate(user.registeredAt)}</span>
             <div className="admin-form__actions">
-              <Button kind="dark" size="sm" disabled={busy} onClick={() => onStatus(user, 'active', 'approved')}>
+              <Button kind="dark" size="sm" type="button" disabled={locked} onClick={() => onApprove(user)}>
                 Одобрить
               </Button>
+              {!isSelf && (
+                <Button kind="danger" size="sm" type="button" disabled={locked} onClick={() => onReject(user)}>
+                  Отклонить
+                </Button>
+              )}
             </div>
           </div>
         )}
 
-        <Field label="Фамилия, имя, отчество" value={user.name} readOnly />
-        <Field label="Email" type="email" autoComplete="off" value={user.email} readOnly />
+        <div className="uedit__pair">
+          <Field
+            label="Фамилия"
+            autoComplete="family-name"
+            maxLength={NAME_LIMIT + 10}
+            value={values.lastName}
+            onChange={setValue('lastName')}
+            error={errors.lastName}
+            disabled={locked}
+          />
+          <Field
+            label="Имя"
+            autoComplete="given-name"
+            maxLength={NAME_LIMIT + 10}
+            value={values.firstName}
+            onChange={setValue('firstName')}
+            error={errors.firstName}
+            disabled={locked}
+          />
+        </div>
+        <Field
+          label="Отчество"
+          autoComplete="additional-name"
+          maxLength={NAME_LIMIT + 10}
+          value={values.middleName}
+          onChange={setValue('middleName')}
+          error={errors.middleName}
+          hint="Необязательно"
+          disabled={locked}
+        />
+        <Field
+          label="Email"
+          type="email"
+          autoComplete="off"
+          value={values.email}
+          onChange={setValue('email')}
+          error={errors.email}
+          disabled={locked}
+        />
 
-        <fieldset className="admin-form__group" disabled>
+        <fieldset className="admin-form__group" disabled={isSelf || locked}>
           <legend className="admin-form__legend">Роль</legend>
           <div className="admin-form__radios">
             {roleOptions.map((option) => (
-              <Check key={option} type="radio" name={`role-${user.id}`} checked={user.role === option} readOnly>
+              <Check
+                key={option}
+                type="radio"
+                name={`role-${user.id}`}
+                checked={values.role === option}
+                onChange={() => setRole(option)}
+              >
                 {roleMeta[option].label}
               </Check>
             ))}
           </div>
         </fieldset>
+        {errors.role && (
+          <p className="uedit__error" role="alert">
+            {errors.role}
+          </p>
+        )}
         <p className="uedit__hint">
           {isSelf
-            ? 'Это ваша учётная запись: менять её статус нельзя.'
-            : 'Имя, email и роль пока изменить нельзя — доступно управление статусом.'}
+            ? 'Это ваша учётная запись: роль и статус менять нельзя, имя и email — можно.'
+            : 'Изменения имени, email и роли сохраняются после подтверждения.'}
         </p>
+        {errors.form && (
+          <p className="uedit__error" role="alert">
+            {errors.form}
+          </p>
+        )}
 
-        {!isSelf && (
-          <div className="admin-form__actions">
-            {status === 'blocked' ? (
-              <Button kind="dark" disabled={busy} onClick={() => onStatus(user, 'active', 'unblocked')}>
+        <div className="admin-form__actions">
+          {isDirty && (
+            <>
+              <Button kind="dark" type="submit" disabled={locked}>
+                {saving ? 'Сохраняем…' : 'Сохранить'}
+              </Button>
+              <Button kind="secondary" type="button" onClick={resetChanges} disabled={locked}>
+                Сбросить изменения
+              </Button>
+            </>
+          )}
+          {!isSelf &&
+            (status === 'blocked' ? (
+              <Button kind="dark" type="button" disabled={locked} onClick={() => onStatus(user, 'active', 'unblocked')}>
                 Разблокировать
               </Button>
             ) : (
               <>
                 {isTeacher && status === 'active' && (
-                  <Button kind="secondary" disabled={busy} onClick={() => onStatus(user, 'pending', 'pending')}>
+                  <Button kind="secondary" type="button" disabled={locked} onClick={() => onStatus(user, 'pending', 'pending')}>
                     Вернуть на проверку
                   </Button>
                 )}
-                <ConfirmAction
-                  label="Заблокировать"
-                  question="Заблокировать?"
-                  confirmLabel="Да, заблокировать"
-                  disabled={busy}
-                  onConfirm={() => onStatus(user, 'blocked', 'blocked')}
-                />
+                <Button
+                  kind="danger"
+                  type="button"
+                  disabled={locked}
+                  onClick={() => setBlockConfirmOpen(true)}
+                >
+                  Заблокировать
+                </Button>
               </>
-            )}
-            <Button kind="secondary" onClick={onClose}>
-              Закрыть
-            </Button>
-          </div>
-        )}
-        {isSelf && (
-          <div className="admin-form__actions">
-            <Button kind="secondary" onClick={onClose}>
-              Закрыть
-            </Button>
-          </div>
-        )}
-      </div>
+            ))}
+          <Button kind="secondary" type="button" onClick={onClose} disabled={saving}>
+            Закрыть
+          </Button>
+        </div>
+      </form>
+
+      {confirmOpen && (
+        <ConfirmDialog
+          title="Сохранить изменения?"
+          message={`Вы уверены, что хотите сохранить изменения профиля? Будут сохранены изменения: ${changedLabels.join(', ')}.`}
+          cancelLabel="Отмена"
+          confirmLabel="Сохранить"
+          confirmKind="dark"
+          busy={saving}
+          busyLabel="Сохраняем…"
+          onCancel={closeConfirm}
+          onConfirm={confirmSave}
+        />
+      )}
+
+      {blockConfirmOpen && (
+        <ConfirmDialog
+          title="Заблокировать пользователя?"
+          message={`Заблокировать «${displayName}»? Доступ к платформе будет закрыт.`}
+          cancelLabel="Отмена"
+          confirmLabel="Заблокировать"
+          confirmKind="danger"
+          busy={busy}
+          busyLabel="Блокируем…"
+          onCancel={() => {
+            if (!busy) setBlockConfirmOpen(false)
+          }}
+          onConfirm={() => {
+            setBlockConfirmOpen(false)
+            onStatus(user, 'blocked', 'blocked')
+          }}
+        />
+      )}
     </Card>
   )
 }
 
 const STATUS_MESSAGES = {
   approved: (name) => `Заявка одобрена: ${name} получил(а) доступ преподавателя.`,
+  rejected: (name) => `Заявка отклонена: ${name}.`,
   unblocked: (name) => `Пользователь разблокирован: ${name}.`,
   blocked: (name) => `Пользователь заблокирован: ${name}.`,
   pending: (name) => `${name} возвращён(а) на проверку.`,
 }
 
 export default function UsersPage() {
-  const { user: me } = useAuth()
+  const { user: me, refreshProfile } = useAuth()
   const { pendingTeachers, reloadPendingTeachers } = useAdminData()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
@@ -151,7 +369,10 @@ export default function UsersPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [result, setResult] = useState({ key: '', items: [], total: 0, error: '' })
   const [selected, setSelected] = useState(null)
+  const [approveTarget, setApproveTarget] = useState(null)
+  const [rejectTarget, setRejectTarget] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [flash, setFlash] = useState(null)
 
   const say = (text, error = false) => setFlash({ text, error })
@@ -210,6 +431,26 @@ export default function UsersPage() {
     setPage(1)
   }
 
+  /** Сохранение имени / email / роли через PATCH /api/admin/users/:id. */
+  const handleSaveProfile = async (target, patch) => {
+    setSaving(true)
+    try {
+      const data = await api.patch(`/api/admin/users/${target.id}`, patch)
+      const updated = toAdminUser(data.user)
+      setSelected((current) => (current?.id === updated.id ? updated : current))
+      if (updated.id === me.id) await refreshProfile()
+      say(`Профиль обновлён: ${updated.name}.`)
+      reload()
+      reloadPendingTeachers()
+      return { ok: true, user: updated }
+    } catch (error) {
+      say(error.message, true)
+      return { ok: false, error: error.message, fields: error.fields, code: error.code }
+    } finally {
+      setSaving(false)
+    }
+  }
+
   /** Смена статуса через PATCH /api/admin/users/:id/status. */
   const handleStatus = async (target, nextStatus, messageKey) => {
     if (target.email === me.email) {
@@ -222,6 +463,60 @@ export default function UsersPage() {
       const updated = toAdminUser(data.user)
       setSelected((current) => (current?.id === updated.id ? updated : current))
       say(STATUS_MESSAGES[messageKey](target.name))
+      reload()
+      reloadPendingTeachers()
+    } catch (error) {
+      say(error.message, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const requestApprove = (target) => {
+    if (target.email === me.email) {
+      say('Нельзя изменить статус собственной учётной записи.', true)
+      return
+    }
+    setApproveTarget(target)
+  }
+
+  const confirmApprove = async () => {
+    if (!approveTarget || busy) return
+    const target = approveTarget
+    setBusy(true)
+    try {
+      const data = await api.patch(`/api/admin/users/${target.id}/status`, { status: 'active' })
+      const updated = toAdminUser(data.user)
+      setSelected((current) => (current?.id === updated.id ? updated : current))
+      say(STATUS_MESSAGES.approved(target.name))
+      setApproveTarget(null)
+      reload()
+      reloadPendingTeachers()
+    } catch (error) {
+      say(error.message, true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const requestReject = (target) => {
+    if (target.email === me.email) {
+      say('Нельзя отклонить собственную заявку.', true)
+      return
+    }
+    setRejectTarget(target)
+  }
+
+  /** Отклонение заявки: письмо + удаление pending-аккаунта (не блокировка). */
+  const confirmReject = async () => {
+    if (!rejectTarget || busy) return
+    const target = rejectTarget
+    setBusy(true)
+    try {
+      await api.post(`/api/admin/users/${target.id}/reject-teacher`)
+      setSelected((current) => (current?.id === target.id ? null : current))
+      say(STATUS_MESSAGES.rejected(target.name))
+      setRejectTarget(null)
       reload()
       reloadPendingTeachers()
     } catch (error) {
@@ -269,11 +564,7 @@ export default function UsersPage() {
       />
       <div className="users__gap" />
 
-      {flash && (
-        <p className={flash.error ? 'admin-flash admin-flash--error' : 'admin-flash'} role={flash.error ? 'alert' : 'status'}>
-          {flash.text}
-        </p>
-      )}
+      <AdminFlash flash={flash} />
 
       <div className="admin-grid">
         <div>
@@ -300,19 +591,29 @@ export default function UsersPage() {
                     <span>Роль</span>
                     <span>Статус</span>
                     <span>Регистрация</span>
-                    <span />
                   </div>
                   <ul className="alist" aria-label="Пользователи">
                     {users.map((item) => {
-                      const isSelf = item.email === me.email
-                      const blocked = item.isBlocked
+                      const isSelf = item.id === me.id
+                      const isSelected = item.id === selected?.id
                       return (
                         <li key={item.id} className="alist__item">
-                          <div className={item.id === selected?.id ? 'alist__row users__cols alist__row--selected' : 'alist__row users__cols'}>
+                          <div className={isSelected ? 'alist__row users__cols alist__row--selected' : 'alist__row users__cols'}>
                             <div className="awho">
                               <Avatar name={item.name} size={36} tone={Number(item.id)} />
                               <div className="awho__text">
-                                <div className="alist__name">{item.name}</div>
+                                <div className="users__who-name">
+                                  <button
+                                    type="button"
+                                    className="users__name-btn"
+                                    aria-label={`Изменить профиль: ${item.name}`}
+                                    aria-pressed={isSelected}
+                                    onClick={() => setSelected(item)}
+                                  >
+                                    {item.name}
+                                  </button>
+                                  {isSelf && <Tag>Это вы</Tag>}
+                                </div>
                                 <div className="alist__sub">{item.email}</div>
                               </div>
                             </div>
@@ -325,29 +626,6 @@ export default function UsersPage() {
                             <div className="alist__cell">
                               <span className="alist__label">Регистрация: </span>
                               {formatDate(item.registeredAt)}
-                            </div>
-                            <div className="alist__actions">
-                              <Button
-                                kind="ghost"
-                                size="sm"
-                                aria-label={`Изменить: ${item.name}`}
-                                onClick={() => setSelected(item)}
-                              >
-                                Изменить
-                              </Button>
-                              {isSelf ? (
-                                <Tag>Это вы</Tag>
-                              ) : (
-                                <ConfirmAction
-                                  key={blocked ? 'unblock' : 'block'}
-                                  label={blocked ? 'Разблокировать' : 'Блок'}
-                                  question={blocked ? 'Разблокировать?' : 'Заблокировать?'}
-                                  kind={blocked ? 'secondary' : 'danger'}
-                                  ariaLabel={`${blocked ? 'Разблокировать' : 'Заблокировать'}: ${item.name}`}
-                                  disabled={busy}
-                                  onConfirm={() => handleStatus(item, blocked ? 'active' : 'blocked', blocked ? 'unblocked' : 'blocked')}
-                                />
-                              )}
                             </div>
                           </div>
                         </li>
@@ -394,16 +672,24 @@ export default function UsersPage() {
                             {formatDate(item.registeredAt)}
                           </div>
                           <div className="alist__actions">
-                            <Button kind="dark" size="sm" aria-label={`Одобрить: ${item.name}`} disabled={busy} onClick={() => handleStatus(item, 'active', 'approved')}>
+                            <Button
+                              kind="dark"
+                              size="sm"
+                              aria-label={`Одобрить: ${item.name}`}
+                              disabled={busy}
+                              onClick={() => requestApprove(item)}
+                            >
                               Одобрить
                             </Button>
-                            <ConfirmAction
-                              label="Блок"
-                              question="Заблокировать?"
-                              ariaLabel={`Заблокировать: ${item.name}`}
+                            <Button
+                              kind="danger"
+                              size="sm"
+                              aria-label={`Отклонить заявку: ${item.name}`}
                               disabled={busy}
-                              onConfirm={() => handleStatus(item, 'blocked', 'blocked')}
-                            />
+                              onClick={() => requestReject(item)}
+                            >
+                              Отклонить
+                            </Button>
                           </div>
                         </div>
                       </li>
@@ -419,18 +705,54 @@ export default function UsersPage() {
           <SectionTitle>Редактирование</SectionTitle>
           {selected ? (
             <UserEditor
-              key={selected.id + selected.status}
+              key={`${selected.id}-${selected.status}-${selected.email}-${selected.name}-${selected.role}`}
               user={selected}
-              isSelf={selected.email === me.email}
+              isSelf={selected.id === me.id}
               busy={busy}
+              saving={saving}
+              onSave={handleSaveProfile}
               onStatus={handleStatus}
+              onApprove={requestApprove}
+              onReject={requestReject}
               onClose={() => setSelected(null)}
             />
           ) : (
-            <Card className="admin-empty">Выберите пользователя в списке, чтобы изменить данные или роль.</Card>
+            <Card className="admin-empty">Нажмите на ФИО пользователя в списке, чтобы изменить имя, email или роль.</Card>
           )}
         </div>
       </div>
+
+      {approveTarget && (
+        <ConfirmDialog
+          title="Одобрить заявку?"
+          message="Одобрить заявку на роль преподавателя?"
+          cancelLabel="Отмена"
+          confirmLabel="Одобрить"
+          confirmKind="dark"
+          busy={busy}
+          busyLabel="Одобряем…"
+          onCancel={() => {
+            if (!busy) setApproveTarget(null)
+          }}
+          onConfirm={confirmApprove}
+        />
+      )}
+
+      {rejectTarget && (
+        <ConfirmDialog
+          title="Отклонить заявку?"
+          message="Отклонить заявку на роль преподавателя? Учётная запись будет удалена."
+          cancelLabel="Отмена"
+          confirmLabel="Отклонить"
+          confirmKind="danger"
+          busy={busy}
+          busyLabel="Отклоняем…"
+          onCancel={() => {
+            if (!busy) setRejectTarget(null)
+          }}
+          onConfirm={confirmReject}
+        />
+      )}
     </AdminLayout>
   )
 }

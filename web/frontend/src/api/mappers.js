@@ -38,11 +38,17 @@ export function toSessionUser(apiUser) {
   }
 }
 
-/** Пользователь API → строка списка администратора («Фамилия Имя Отчество», дата YYYY-MM-DD). */
+/** Пользователь API → строка списка / панель редактирования администратора. */
 export function toAdminUser(apiUser) {
+  const firstName = apiUser.firstName ?? ''
+  const lastName = apiUser.lastName ?? ''
+  const middleName = apiUser.middleName ?? ''
   return {
     id: apiUser.id,
-    name: [apiUser.lastName, apiUser.firstName, apiUser.middleName].filter(Boolean).join(' '),
+    firstName,
+    lastName,
+    middleName,
+    name: [lastName, firstName, middleName].filter(Boolean).join(' '),
     email: apiUser.email,
     role: apiUser.role,
     status: apiUser.status,
@@ -185,6 +191,8 @@ export function toTeacherCourse(apiCourse, modules = []) {
     publishStatus: apiCourse.status ?? 'draft',
     isBlocked: Boolean(apiCourse.isBlocked),
     blockedReason: apiCourse.blockedReason ?? '',
+    unblockRequest: apiCourse.unblockRequest ?? null,
+    unblockRequestPending: Boolean(apiCourse.unblockRequestPending ?? apiCourse.unblockRequest),
     cover: apiCourse.cover ?? apiCourse.id % 6,
     counts: apiCourse.counts ?? null,
     studentsCount: apiCourse.studentsCount ?? 0,
@@ -204,6 +212,8 @@ export function toAdminCourse(apiCourse) {
     reason: apiCourse.reason ?? '',
     complaints: apiCourse.complaints ?? 0,
     complaintNote: apiCourse.complaintNote ?? '',
+    unblockRequest: apiCourse.unblockRequest ?? null,
+    unblockRequestPending: Boolean(apiCourse.unblockRequestPending ?? apiCourse.unblockRequest),
     modules: apiCourse.modules ?? [],
   }
 }

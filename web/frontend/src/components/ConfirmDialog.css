@@ -32,6 +32,10 @@
   line-height: 1.45;
 }
 
+.confirm-dialog__body {
+  margin-top: 14px;
+}
+
 .confirm-dialog__actions {
   display: flex;
   justify-content: flex-end;

@@ -1,5 +1,5 @@
 import { api } from './http'
-import { toAdminCourse, toAdminUser } from './mappers'
+import { toAdminCourse, toAdminUser, toNotification } from './mappers'
 
 export async function getUsers(params = {}) {
   const search = new URLSearchParams()
@@ -18,6 +18,12 @@ export async function getUsers(params = {}) {
 
 export async function updateUserStatus(id, status) {
   const data = await api.patch(`/api/admin/users/${id}/status`, { status })
+  return toAdminUser(data.user)
+}
+
+/** PATCH /api/admin/users/:id — имя, email, роль (только изменённые поля). */
+export async function updateUser(id, patch) {
+  const data = await api.patch(`/api/admin/users/${id}`, patch)
   return toAdminUser(data.user)
 }
 
@@ -50,6 +56,7 @@ export async function getCourses(params = {}) {
   return {
     items: (data.items ?? []).map(toAdminCourse),
     complaintCourses: data.complaintCourses ?? 0,
+    pendingUnblockRequests: data.pendingUnblockRequests ?? 0,
   }
 }
 
@@ -58,7 +65,29 @@ export async function updateCourse(id, body) {
   return toAdminCourse(data.course)
 }
 
+/** Одобрить или отклонить заявку на разблокировку: action = 'approve' | 'reject'. */
+export async function resolveUnblockRequest(id, { action, note = '' }) {
+  const data = await api.post(`/api/admin/courses/${id}/unblock-request`, { action, note })
+  return toAdminCourse(data.course)
+}
+
 export async function updateLesson(id, body) {
   const data = await api.patch(`/api/admin/lessons/${id}`, body)
   return data.lesson
+}
+
+export async function getNotifications(limit = 30) {
+  const data = await api.get(`/api/notifications?limit=${limit}`)
+  return {
+    items: (data.items ?? []).map(toNotification),
+    unread: data.unread ?? 0,
+  }
+}
+
+export async function readAllNotifications() {
+  return api.post('/api/notifications/read-all', {})
+}
+
+export async function readNotification(id) {
+  return api.post(`/api/notifications/${id}/read`, {})
 }

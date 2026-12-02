@@ -158,6 +158,40 @@ describe('управление пользователями (admin)', () => {
     assert.equal((await patch(student.user.id, { status: 'pending' })).status, 400) // pending только для преподавателей
   })
 
+  it('администратор редактирует имя, email и роль пользователя', async () => {
+    const student = await registerAs('student', 'edit.me@mail.ru')
+    const admin = await loginAdmin()
+    const patch = (id, body) => admin.client.patch(`/api/admin/users/${id}`, body, { token: admin.token })
+
+    const renamed = await patch(student.user.id, {
+      firstName: 'Мария',
+      lastName: 'Иванова',
+      middleName: 'Петровна',
+      email: 'maria.ivanova@mail.ru',
+    })
+    assert.equal(renamed.status, 200)
+    assert.equal(renamed.body.user.firstName, 'Мария')
+    assert.equal(renamed.body.user.lastName, 'Иванова')
+    assert.equal(renamed.body.user.middleName, 'Петровна')
+    assert.equal(renamed.body.user.email, 'maria.ivanova@mail.ru')
+    assert.equal(renamed.body.user.role, 'student')
+
+    const promoted = await patch(student.user.id, { role: 'teacher' })
+    assert.equal(promoted.status, 200)
+    assert.equal(promoted.body.user.role, 'teacher')
+    assert.equal(promoted.body.user.status, 'active')
+
+    assert.equal((await patch(admin.user.id, { role: 'student' })).status, 409)
+    assert.equal((await patch(9999, { firstName: 'Нет' })).status, 404)
+    assert.equal((await patch(student.user.id, {})).status, 400)
+    assert.equal((await patch(student.user.id, { email: 'not-an-email' })).status, 400)
+
+    await registerAs('student', 'taken@mail.ru')
+    const taken = await patch(student.user.id, { email: 'taken@mail.ru' })
+    assert.equal(taken.status, 409)
+    assert.equal(taken.body.error.code, 'EMAIL_TAKEN')
+  })
+
   it('список пользователей: фильтры, поиск и пагинация', async () => {
     await registerAs('student', 'one@mail.ru')
     await registerAs('student', 'two@mail.ru')

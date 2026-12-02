@@ -12,10 +12,12 @@ const FOCUSABLE =
 export default function ConfirmDialog({
   title,
   message,
+  children,
   confirmLabel = 'Подтвердить',
   cancelLabel = 'Отмена',
   confirmKind = 'dark',
   busy = false,
+  busyLabel = 'Подождите…',
   onConfirm,
   onCancel,
 }) {
@@ -71,21 +73,24 @@ export default function ConfirmDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
-        aria-describedby="confirm-dialog-message"
+        aria-describedby={message ? 'confirm-dialog-message' : undefined}
         onKeyDown={onKeyDown}
       >
         <h2 id="confirm-dialog-title" className="confirm-dialog__title">
           {title}
         </h2>
-        <p id="confirm-dialog-message" className="confirm-dialog__message">
-          {message}
-        </p>
+        {message ? (
+          <p id="confirm-dialog-message" className="confirm-dialog__message">
+            {message}
+          </p>
+        ) : null}
+        {children ? <div className="confirm-dialog__body">{children}</div> : null}
         <div className="confirm-dialog__actions">
           <Button kind="secondary" disabled={busy} onClick={onCancel}>
             {cancelLabel}
           </Button>
           <Button kind={confirmKind} disabled={busy} aria-busy={busy} onClick={onConfirm}>
-            {busy ? 'Выходим…' : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </Button>
         </div>
       </div>

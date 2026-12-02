@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useAuth } from '../context/useAuth'
 import { validatePassword, validatePasswordConfirm, validateRequired } from '../utils/validation'
 import Button from './Button'
 import AvatarUploader from './AvatarUploader'
 import Card from './Card'
+import ConfirmDialog from './ConfirmDialog'
 import Field from './Field'
 import SectionTitle from './SectionTitle'
 import './ProfileCards.css'
@@ -13,6 +14,14 @@ const ABOUT_LIMIT = 300
 const LOCAL_NOTE = 'Сохраняется на этом устройстве'
 const ROLE_LABELS = { student: 'Студент', teacher: 'Преподаватель', admin: 'Администратор' }
 const NAME_FIELDS = ['lastName', 'firstName', 'middleName']
+const PROFILE_FIELDS = ['lastName', 'firstName', 'middleName', 'phone', 'about']
+const FIELD_LABELS = {
+  lastName: 'Фамилия',
+  firstName: 'Имя',
+  middleName: 'Отчество',
+  phone: 'Телефон',
+  about: 'О себе',
+}
 
 function validateName(value, emptyMessage) {
   const empty = validateRequired(value, emptyMessage)
@@ -41,6 +50,20 @@ const toValues = (user) => ({
   about: user.about ?? '',
 })
 
+const normalizeProfile = (values) => ({
+  lastName: values.lastName.trim(),
+  firstName: values.firstName.trim(),
+  middleName: values.middleName.trim(),
+  phone: values.phone.trim(),
+  about: values.about.trim(),
+})
+
+function getChangedFields(current, baseline) {
+  const next = normalizeProfile(current)
+  const prev = normalizeProfile(baseline)
+  return PROFILE_FIELDS.filter((key) => next[key] !== prev[key])
+}
+
 function InfoRow({ label, children }) {
   return (
     <div className="pcards__row">
@@ -58,28 +81,45 @@ export default function ProfileCards({ caption }) {
   const { user, updateProfile, changePassword } = useAuth()
 
   const [editing, setEditing] = useState(false)
+  const [baseline, setBaseline] = useState(() => toValues(user))
   const [values, setValues] = useState(() => toValues(user))
   const [errors, setErrors] = useState({})
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const [pass, setPass] = useState({ current: '', next: '', repeat: '' })
   const [passErrors, setPassErrors] = useState({})
   const [passSaved, setPassSaved] = useState(false)
   const [passSaving, setPassSaving] = useState(false)
 
+  const changedFields = useMemo(() => getChangedFields(values, baseline), [values, baseline])
+  const isDirty = changedFields.length > 0
+  const changedLabels = changedFields.map((key) => FIELD_LABELS[key])
+
   const startEdit = () => {
-    setValues(toValues(user))
+    const next = toValues(user)
+    setBaseline(next)
+    setValues(next)
     setErrors({})
     setSaved(false)
+    setConfirmOpen(false)
     setEditing(true)
   }
 
   const cancelEdit = () => {
     if (saving) return
-    setValues(toValues(user))
+    setValues(baseline)
     setErrors({})
+    setConfirmOpen(false)
     setEditing(false)
+  }
+
+  const resetChanges = () => {
+    if (saving || !isDirty) return
+    setValues(baseline)
+    setErrors({})
+    setConfirmOpen(false)
   }
 
   const setValue = (name) => (event) => {
@@ -90,9 +130,7 @@ export default function ProfileCards({ caption }) {
     setErrors((prev) => ({ ...prev, [name]: '', form: '' }))
   }
 
-  const handleSave = async (event) => {
-    event.preventDefault()
-    if (saving) return
+  const validateProfile = () => {
     const nextErrors = {
       lastName: validateName(values.lastName, 'Введите фамилию'),
       firstName: validateName(values.firstName, 'Введите имя'),
@@ -101,19 +139,35 @@ export default function ProfileCards({ caption }) {
       about: values.about.length > ABOUT_LIMIT ? `Не больше ${ABOUT_LIMIT} символов` : '',
     }
     setErrors(nextErrors)
-    if (Object.values(nextErrors).some(Boolean)) return
+    return !Object.values(nextErrors).some(Boolean)
+  }
+
+  const handleSaveRequest = (event) => {
+    event.preventDefault()
+    if (saving || !isDirty) return
+    if (!validateProfile()) return
+    setConfirmOpen(true)
+  }
+
+  const closeConfirm = () => {
+    if (saving) return
+    setConfirmOpen(false)
+  }
+
+  const confirmSave = async () => {
+    if (saving || !isDirty) return
+    if (!validateProfile()) {
+      setConfirmOpen(false)
+      return
+    }
 
     setSaving(true)
-    const result = await updateProfile({
-      firstName: values.firstName.trim(),
-      lastName: values.lastName.trim(),
-      middleName: values.middleName.trim(),
-      phone: values.phone.trim(),
-      about: values.about.trim(),
-    })
+    const payload = normalizeProfile(values)
+    const result = await updateProfile(payload)
     setSaving(false)
 
     if (!result.ok) {
+      setConfirmOpen(false)
       const fieldErrors = {}
       NAME_FIELDS.forEach((name) => {
         if (result.fields?.[name]) fieldErrors[name] = result.fields[name]
@@ -122,7 +176,11 @@ export default function ProfileCards({ caption }) {
       setErrors({ ...fieldErrors, form: hasFieldErrors ? '' : result.error })
       return
     }
+
+    setBaseline(payload)
+    setValues(payload)
     setErrors({})
+    setConfirmOpen(false)
     setSaved(true)
     setEditing(false)
   }
@@ -193,7 +251,7 @@ export default function ProfileCards({ caption }) {
         </SectionTitle>
 
         {editing ? (
-          <form className="pcards__form" onSubmit={handleSave} noValidate>
+          <form className="pcards__form" onSubmit={handleSaveRequest} noValidate>
             <div className="pcards__pair">
               <Field label="Фамилия" autoComplete="family-name" maxLength={NAME_LIMIT + 10} value={values.lastName} onChange={setValue('lastName')} error={errors.lastName} />
               <Field label="Имя" autoComplete="given-name" maxLength={NAME_LIMIT + 10} value={values.firstName} onChange={setValue('firstName')} error={errors.firstName} />
@@ -218,10 +276,17 @@ export default function ProfileCards({ caption }) {
               </p>
             )}
             <div className="pcards__actions">
-              <Button kind="dark" type="submit" disabled={saving}>
-                {saving ? 'Сохраняем…' : 'Сохранить'}
-              </Button>
-              <Button kind="secondary" onClick={cancelEdit} disabled={saving}>
+              {isDirty && (
+                <>
+                  <Button kind="dark" type="submit" disabled={saving}>
+                    {saving ? 'Сохраняем…' : 'Сохранить'}
+                  </Button>
+                  <Button kind="secondary" type="button" onClick={resetChanges} disabled={saving}>
+                    Сбросить изменения
+                  </Button>
+                </>
+              )}
+              <Button kind="secondary" type="button" onClick={cancelEdit} disabled={saving}>
                 Отмена
               </Button>
             </div>
@@ -272,6 +337,20 @@ export default function ProfileCards({ caption }) {
           </div>
         </form>
       </Card>
+
+      {confirmOpen && (
+        <ConfirmDialog
+          title="Сохранить изменения?"
+          message={`Вы уверены, что хотите сохранить изменения профиля? Будут сохранены изменения: ${changedLabels.join(', ')}.`}
+          cancelLabel="Отмена"
+          confirmLabel="Сохранить"
+          confirmKind="dark"
+          busy={saving}
+          busyLabel="Сохраняем…"
+          onCancel={closeConfirm}
+          onConfirm={confirmSave}
+        />
+      )}
     </>
   )
 }

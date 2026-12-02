@@ -149,6 +149,17 @@ export default function AuthProvider({ children }) {
     [],
   )
 
+  /** Подтянуть профиль с сервера (после правок админом своего аккаунта и т.п.). */
+  const refreshProfile = useCallback(async () => {
+    try {
+      const data = await api.get('/api/auth/me')
+      setUser(toSessionUser(data.user))
+      return { ok: true }
+    } catch (error) {
+      return toFailure(error)
+    }
+  }, [])
+
   /** Фото профиля: dataUrl — уже сжатый клиентом JPEG; сервер возвращает обновлённого пользователя. */
   const uploadAvatar = useCallback(async (dataUrl) => {
     try {
@@ -192,12 +203,13 @@ export default function AuthProvider({ children }) {
       register,
       logout,
       updateProfile,
+      refreshProfile,
       changePassword,
       uploadAvatar,
       removeAvatar,
       avatarUrl: user?.avatarUrl ?? null,
     }),
-    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, changePassword, uploadAvatar, removeAvatar],
+    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, refreshProfile, changePassword, uploadAvatar, removeAvatar],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
