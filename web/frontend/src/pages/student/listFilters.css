@@ -1,0 +1,54 @@
+/* Общий тулбар фильтров для списков «Тесты» и «Домашние задания». */
+
+.list-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.list-filters__search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.list-filters__select {
+  flex: 0 1 220px;
+  min-width: 160px;
+}
+
+.list-filters__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 14px;
+}
+
+.list-filters__count {
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.list-filters__reset {
+  font-family: var(--font);
+  font-size: 15px;
+  color: var(--blue);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.list-filters__reset:hover {
+  color: var(--abyss);
+}
+
+@media (max-width: 720px) {
+  .list-filters__select {
+    flex: 1 1 160px;
+  }
+}
