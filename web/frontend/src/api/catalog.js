@@ -33,6 +33,13 @@ export async function fetchAllCatalogCourses() {
 }
 
 export async function fetchCourse(id) {
-  const data = await api.get(`/api/courses/${id}`)
-  return data.course
+  // Публичная карточка: токен опционален (optionalAuth на бэке), но если есть — шлём для enrollment
+  const data = await api.get(`/api/courses/${encodeURIComponent(id)}`)
+  const raw = data.course
+  return {
+    ...toCatalogCourse(raw),
+    teacherFullName: raw.teacher?.fullName ?? raw.teacher?.name ?? '',
+    modules: raw.modules ?? [],
+    enrollment: raw.enrollment ?? null,
+  }
 }

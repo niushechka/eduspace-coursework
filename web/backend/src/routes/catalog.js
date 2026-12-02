@@ -165,10 +165,16 @@ export function createCatalogRouter({ prisma, authenticate }) {
   })
 
   router.get('/courses/:id', optionalAuth, async (req, res) => {
-    const id = toId(req.params.id)
-    if (!id) throw notFound('Курс не найден')
+    // Параметр — числовой id или стабильный slug (лендинг/старые ссылки)
+    const key = String(req.params.id ?? '').trim()
+    const numericId = toId(key)
+    if (!numericId && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(key)) throw notFound('Курс не найден')
     const course = await prisma.course.findFirst({
-      where: { id, isBlocked: false, status: 'published' },
+      where: {
+        ...(numericId ? { id: numericId } : { slug: key }),
+        isBlocked: false,
+        status: 'published',
+      },
       include: {
         ...courseInclude,
         lessons: { where: { isBlocked: false }, orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, orderIndex: true } },
@@ -178,6 +184,7 @@ export function createCatalogRouter({ prisma, authenticate }) {
     })
     if (!course) throw notFound('Курс не найден')
 
+    const id = course.id
     const body = { ...toCourseDto(course), lessons: course.lessons, tests: course.tests, homeworks: course.homeworks }
     const structure = await loadStructure(prisma, id)
     body.modules = toOutline(structure)

@@ -4,6 +4,7 @@ import ScrollToHash from './components/ScrollToHash'
 import CatalogPage from './pages/student/CatalogPage'
 import CertificateCheckPage from './pages/CertificateCheckPage'
 import CertificatesPage from './pages/student/CertificatesPage'
+import CourseDetailPage from './pages/student/CourseDetailPage'
 import CourseRedirect from './pages/student/CourseRedirect'
 import DashboardPage from './pages/student/DashboardPage'
 import HomeworkListPage from './pages/student/HomeworkListPage'
@@ -45,6 +46,7 @@ export default function App() {
       <Route path="/register" element={<RegisterPage />} />
       {/* Каталог, преподаватели и проверка сертификатов — публичный SiteHeader (publicChrome) */}
       <Route path="/catalog" element={<CatalogPage />} />
+      <Route path="/catalog/:courseId" element={<CourseDetailPage />} />
       <Route path="/teachers" element={<TeachersPage />} />
       <Route path="/certificates" element={<CertificateCheckPage />} />
 

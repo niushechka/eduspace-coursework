@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useCatalog } from '../../api/useCatalog'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import Check from '../../components/Check'
 import CourseCard from '../../components/CourseCard'
 import CourseCover from '../../components/CourseCover'
+import EnrollConfirmDialog from '../../components/EnrollConfirmDialog'
 import Eyebrow from '../../components/Eyebrow'
 import PageHeader from '../../components/PageHeader'
 import PageShell from '../../components/PageShell'
@@ -18,6 +19,7 @@ import Tag from '../../components/Tag'
 import { useAuth } from '../../context/useAuth'
 import { useStudentData } from '../../context/useStudentData'
 import { durations, levels, sortOptions } from '../../utils/catalog'
+import { enrollDialogFor, resolveEnrollConfirm } from '../../utils/enrollDialog'
 import { plural } from '../../utils/format'
 import './CatalogPage.css'
 
@@ -36,7 +38,8 @@ const sorters = {
  * Каталог доступен без входа (запись требует авторизации), «Мои курсы» — только студенту.
  */
 export default function CatalogPage({ tab = 'catalog' }) {
-  const { user: account } = useAuth()
+  const navigate = useNavigate()
+  const { user: account, logout } = useAuth()
   // запись и «Мои курсы» — только для студента; преподаватель видит каталог как витрину
   const user = account?.role === 'student' ? account : null
   const {
@@ -56,6 +59,7 @@ export default function CatalogPage({ tab = 'catalog' }) {
   const [selectedDurations, setSelectedDurations] = useState([])
   const [sort, setSort] = useState('popular')
   const [confirmId, setConfirmId] = useState(null)
+  const [enrollCourse, setEnrollCourse] = useState(null)
   const [busyId, setBusyId] = useState(null)
   const [actionError, setActionError] = useState('')
 
@@ -172,14 +176,36 @@ export default function CatalogPage({ tab = 'catalog' }) {
     setQuery('')
   }
 
-  const handleRequest = async (courseId) => {
-    if (busyId) return
+  const openEnrollDialog = (event, course) => {
+    event.preventDefault()
+    event.stopPropagation()
     setActionError('')
-    setBusyId(courseId)
+    setEnrollCourse(course)
+  }
+
+  const closeEnrollDialog = () => {
+    if (busyId) return
+    setEnrollCourse(null)
+  }
+
+  const confirmEnroll = async () => {
+    if (!enrollCourse || busyId) return
+    const course = enrollCourse
+    const { mode } = enrollDialogFor(account, course.title)
+    setActionError('')
+    setBusyId(course.id)
     try {
-      await requestEnrollment(courseId)
+      await resolveEnrollConfirm({
+        mode,
+        course,
+        navigate,
+        logout,
+        onEnroll: mode === 'enroll' ? (item) => requestEnrollment(item.id) : undefined,
+      })
+      setEnrollCourse(null)
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Не удалось подать заявку на курс')
+      setEnrollCourse(null)
     } finally {
       setBusyId(null)
     }
@@ -201,10 +227,10 @@ export default function CatalogPage({ tab = 'catalog' }) {
 
   const enrollmentFooter = (course) => {
     if (!user) {
-      if (account) return null
+      // гость или преподаватель/админ — открываем диалог (вход или смена аккаунта)
       return (
-        <Button kind="secondary" size="sm" full to="/login" state={{ from: '/catalog' }}>
-          Войти и записаться
+        <Button kind="secondary" size="sm" full onClick={(event) => openEnrollDialog(event, course)}>
+          Записаться
         </Button>
       )
     }
@@ -221,7 +247,16 @@ export default function CatalogPage({ tab = 'catalog' }) {
       return (
         <div className="catalog__card-row">
           <Tag tone="flame">Заявка на рассмотрении</Tag>
-          <Button kind="ghost" size="sm" disabled={busy} onClick={() => handleCancel(course.id)}>
+          <Button
+            kind="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+              handleCancel(course.id)
+            }}
+          >
             Отозвать
           </Button>
         </div>
@@ -231,8 +266,14 @@ export default function CatalogPage({ tab = 'catalog' }) {
       return <Tag tone="truffle">Вы исключены с курса</Tag>
     }
     return (
-      <Button kind="secondary" size="sm" full disabled={busy} onClick={() => handleRequest(course.id)}>
-        {busy ? 'Отправляем…' : 'Подать заявку'}
+      <Button
+        kind="secondary"
+        size="sm"
+        full
+        disabled={busy}
+        onClick={(event) => openEnrollDialog(event, course)}
+      >
+        {busy ? 'Отправляем…' : 'Записаться'}
       </Button>
     )
   }
@@ -518,9 +559,7 @@ export default function CatalogPage({ tab = 'catalog' }) {
                     <CourseCard
                       key={course.id}
                       course={course}
-                      titleTo={
-                        data.enrollments?.[course.id]?.uiStatus === 'enrolled' ? `/courses/${course.id}` : undefined
-                      }
+                      to={`/catalog/${course.id}`}
                       footer={enrollmentFooter(course)}
                     />
                   ))}
@@ -545,6 +584,14 @@ export default function CatalogPage({ tab = 'catalog' }) {
           </section>
         </div>
       )}
+
+      <EnrollConfirmDialog
+        course={enrollCourse}
+        account={account}
+        busy={busyId === enrollCourse?.id}
+        onCancel={closeEnrollDialog}
+        onConfirm={confirmEnroll}
+      />
     </PageShell>
   )
 }

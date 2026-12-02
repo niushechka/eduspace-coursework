@@ -1,11 +1,14 @@
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import Button from '../components/Button'
 import CourseCard from '../components/CourseCard'
+import EnrollConfirmDialog from '../components/EnrollConfirmDialog'
 import Eyebrow from '../components/Eyebrow'
 import SectionTitle from '../components/SectionTitle'
 import SiteFooter from '../components/SiteFooter'
 import SiteHeader from '../components/SiteHeader'
 import TeacherRegisterCta from '../components/TeacherRegisterCta'
+import { useAuth } from '../context/useAuth'
 import {
   categoryTiles,
   learningSteps,
@@ -13,9 +16,39 @@ import {
   principles,
   stats,
 } from '../data/courses'
+import { catalogCoursePath, enrollDialogFor, resolveEnrollConfirm } from '../utils/enrollDialog'
 import './LandingPage.css'
 
 export default function LandingPage() {
+  const navigate = useNavigate()
+  const { user: account, logout } = useAuth()
+  const [enrollCourse, setEnrollCourse] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  const openEnrollDialog = (event, course) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setEnrollCourse(course)
+  }
+
+  const closeEnrollDialog = () => {
+    if (busy) return
+    setEnrollCourse(null)
+  }
+
+  const confirmEnroll = async () => {
+    if (!enrollCourse || busy) return
+    const { mode } = enrollDialogFor(account, enrollCourse.title)
+    setBusy(true)
+    try {
+      // студент с лендинга — сначала страница курса (onEnroll не передаём)
+      await resolveEnrollConfirm({ mode, course: enrollCourse, navigate, logout })
+      setEnrollCourse(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <>
       <SiteHeader />
@@ -74,12 +107,13 @@ export default function LandingPage() {
           <div className="landing__courses">
             {popularCourses.map((course) => (
               <CourseCard
-                key={course.id}
+                key={course.slug ?? course.id}
                 course={course}
+                to={catalogCoursePath(course)}
                 footer={
                   <div className="landing__course-footer">
                     <Eyebrow>{course.students} студентов</Eyebrow>
-                    <Button kind="secondary" size="sm" to="/login">
+                    <Button kind="secondary" size="sm" onClick={(event) => openEnrollDialog(event, course)}>
                       Записаться
                     </Button>
                   </div>
@@ -124,6 +158,14 @@ export default function LandingPage() {
       </main>
 
       <SiteFooter />
+
+      <EnrollConfirmDialog
+        course={enrollCourse}
+        account={account}
+        busy={busy}
+        onCancel={closeEnrollDialog}
+        onConfirm={confirmEnroll}
+      />
     </>
   )
 }

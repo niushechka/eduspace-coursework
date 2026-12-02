@@ -14,9 +14,11 @@ export const stats = [
   { value: '3 150', label: 'выданных сертификатов' },
 ]
 
+// slug совпадает с seed (стабильнее числовых id, которые меняются при пересидировании)
 export const popularCourses = [
   {
-    id: 1,
+    id: 'python',
+    slug: 'python',
     title: 'Основы Python',
     coverLabel: 'Python',
     cover: 0,
@@ -27,7 +29,8 @@ export const popularCourses = [
     students: 1240,
   },
   {
-    id: 2,
+    id: 'react',
+    slug: 'react',
     title: 'Веб-разработка на React',
     coverLabel: 'React',
     cover: 1,
@@ -38,7 +41,8 @@ export const popularCourses = [
     students: 860,
   },
   {
-    id: 3,
+    id: 'sql',
+    slug: 'sql',
     title: 'Базы данных и SQL',
     coverLabel: 'SQL',
     cover: 2,
@@ -49,7 +53,8 @@ export const popularCourses = [
     students: 990,
   },
   {
-    id: 4,
+    id: 'ux',
+    slug: 'ux',
     title: 'UX-исследования',
     coverLabel: 'UX-исследования',
     cover: 3,

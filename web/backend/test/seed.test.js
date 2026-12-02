@@ -68,6 +68,13 @@ describe('сид и каталог', () => {
     assert.ok(detail.body.course.tests.length > 0)
     assert.ok(detail.body.course.homeworks.length > 0)
     assert.equal((await ctx.client().get('/api/courses/99999')).status, 404)
+
+    // Детали также по slug (лендинг / старые ссылки)
+    const bySlug = await ctx.client().get('/api/courses/react')
+    assert.equal(bySlug.status, 200)
+    assert.equal(bySlug.body.course.slug, 'react')
+    assert.equal(bySlug.body.course.title, 'Веб-разработка на React')
+    assert.equal((await ctx.client().get('/api/courses/no-such-course')).status, 404)
   })
 
   it('демо-учётки (пароль «password») могут войти и имеют верные ФИО/роли', async () => {

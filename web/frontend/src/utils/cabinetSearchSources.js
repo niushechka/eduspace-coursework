@@ -31,7 +31,7 @@ export function studentSources(data, catalogCourses = []) {
       teacher: course.teacher,
       level: course.level,
       hours: course.hours,
-      to: enrolledIds.has(course.id) ? `/courses/${course.id}` : byQuery('/catalog', course.title),
+      to: enrolledIds.has(course.id) ? `/courses/${course.id}` : `/catalog/${course.id}`,
     })),
     items,
   }
