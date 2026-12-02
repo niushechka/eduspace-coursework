@@ -9,6 +9,18 @@ export const displayStatus = (course) => (course.isBlocked ? 'blocked' : course.
 
 export const teacherName = (t) => [t.firstName, t.lastName].join(' ')
 
+/** Заявка преподавателя на разблокировку курса (админ получает teacherId). */
+export const toUnblockRequestDto = (r, { includeTeacherId = false } = {}) =>
+  r
+    ? {
+        id: r.id,
+        message: r.message ?? '',
+        status: r.status,
+        createdAt: r.createdAt,
+        ...(includeTeacherId ? { teacherId: r.teacherId } : {}),
+      }
+    : null
+
 const translit = {
   а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'e', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm',
   н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'h', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'sch',

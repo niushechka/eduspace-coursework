@@ -39,6 +39,12 @@ export async function deleteCourse(courseId) {
   return api.delete(`/api/teacher/courses/${courseId}`)
 }
 
+/** Заявка на разблокировку заблокированного курса. */
+export async function requestCourseUnblock(courseId, message = '') {
+  const data = await api.post(`/api/teacher/courses/${courseId}/unblock-request`, { message })
+  return data.unblockRequest
+}
+
 /* ---------- Модули ---------- */
 
 export async function addModule(courseId, title = 'Новый модуль') {

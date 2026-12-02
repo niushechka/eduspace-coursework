@@ -10,14 +10,18 @@ const EMPTY_DATA = {
   courses: [],
   pendingTeachers: 0,
   complaintCourses: 0,
+  pendingUnblockRequests: 0,
+  notifications: [],
+  unreadNotifications: 0,
 }
 
 async function fetchAllAdminData() {
-  const [pendingRes, usersRes, categories, coursesRes] = await Promise.all([
+  const [pendingRes, usersRes, categories, coursesRes, notificationsRes] = await Promise.all([
     adminApi.getUsers({ role: 'teacher', status: 'pending', limit: 1 }),
     adminApi.getUsers({ limit: 100 }),
     adminApi.getCategories(),
     adminApi.getCourses(),
+    adminApi.getNotifications(30),
   ])
   return {
     users: usersRes.items,
@@ -25,6 +29,9 @@ async function fetchAllAdminData() {
     courses: coursesRes.items,
     pendingTeachers: pendingRes.total ?? 0,
     complaintCourses: coursesRes.complaintCourses ?? 0,
+    pendingUnblockRequests: coursesRes.pendingUnblockRequests ?? 0,
+    notifications: notificationsRes.items,
+    unreadNotifications: notificationsRes.unread,
   }
 }
 
@@ -126,6 +133,7 @@ export default function AdminDataProvider({ children }) {
                 ...prev.data,
                 courses: coursesRes.items,
                 complaintCourses: coursesRes.complaintCourses ?? 0,
+                pendingUnblockRequests: coursesRes.pendingUnblockRequests ?? 0,
               },
               error: '',
             }
@@ -137,6 +145,62 @@ export default function AdminDataProvider({ children }) {
       )
     }
   }, [adminKey])
+
+  const applyCourseUpdate = useCallback(
+    (updated) => {
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        const courses = patchById(prev.data.courses, updated.id, updated)
+        const complaintCourses = courses.filter((item) => item.complaints > 0 && !item.isBlocked).length
+        const pendingUnblockRequests = courses.filter((item) => item.unblockRequestPending).length
+        return { ...prev, data: { ...prev.data, courses, complaintCourses, pendingUnblockRequests } }
+      })
+    },
+    [adminKey],
+  )
+
+  const readNotifications = useCallback(async () => {
+    if (!adminKey) return
+    setState((prev) => {
+      if (prev.key !== adminKey) return prev
+      return {
+        ...prev,
+        data: {
+          ...prev.data,
+          notifications: prev.data.notifications.map((item) => ({ ...item, read: true })),
+          unreadNotifications: 0,
+        },
+      }
+    })
+    try {
+      await adminApi.readAllNotifications()
+    } catch {
+      // если запрос не удался, следующее обновление подтянет серверное состояние
+    }
+  }, [adminKey])
+
+  const readNotification = useCallback(
+    async (id) => {
+      if (!adminKey || id == null) return
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        const notifications = prev.data.notifications.map((item) =>
+          item.id === id ? { ...item, read: true } : item,
+        )
+        const unreadNotifications = notifications.filter((item) => !item.read).length
+        return {
+          ...prev,
+          data: { ...prev.data, notifications, unreadNotifications },
+        }
+      })
+      try {
+        await adminApi.readNotification(id)
+      } catch {
+        // если запрос не удался, следующее обновление подтянет серверное состояние
+      }
+    },
+    [adminKey],
+  )
 
   /* ----- Категории ----- */
 
@@ -175,19 +239,32 @@ export default function AdminDataProvider({ children }) {
 
   /* ----- Курсы и уроки ----- */
 
-  const setCourseBlocked = useCallback(
-    async (id, isBlocked, reason = '') => {
-      const updated = await adminApi.updateCourse(id, { isBlocked, reason: isBlocked ? reason : '' })
+  const updateCourse = useCallback(
+    async (id, patch) => {
+      const updated = await adminApi.updateCourse(id, patch)
       invalidateCatalogCache()
-      setState((prev) => {
-        if (prev.key !== adminKey) return prev
-        const courses = patchById(prev.data.courses, id, updated)
-        const complaintCourses = courses.filter((item) => item.complaints > 0 && !item.isBlocked).length
-        return { ...prev, data: { ...prev.data, courses, complaintCourses } }
-      })
+      applyCourseUpdate(updated)
       return updated
     },
-    [adminKey],
+    [applyCourseUpdate],
+  )
+
+  const setCourseBlocked = useCallback(
+    async (id, isBlocked, reason = '') => {
+      const updated = await updateCourse(id, { isBlocked, reason: isBlocked ? reason : '' })
+      return updated
+    },
+    [updateCourse],
+  )
+
+  const resolveUnblockRequest = useCallback(
+    async (id, { action, note = '' }) => {
+      const updated = await adminApi.resolveUnblockRequest(id, { action, note })
+      invalidateCatalogCache()
+      applyCourseUpdate(updated)
+      return updated
+    },
+    [applyCourseUpdate],
   )
 
   const setLessonBlocked = useCallback(
@@ -220,16 +297,23 @@ export default function AdminDataProvider({ children }) {
       courses: data.courses,
       pendingTeachers: data.pendingTeachers,
       complaintCourses: data.complaintCourses,
+      pendingUnblockRequests: data.pendingUnblockRequests,
+      notifications: data.notifications,
+      unreadNotifications: data.unreadNotifications,
       loading,
       error,
       reload,
       reloadPendingTeachers,
       reloadCategories,
       reloadCourses,
+      readNotifications,
+      readNotification,
       addCategory,
       updateCategory,
       deleteCategory,
+      updateCourse,
       setCourseBlocked,
+      resolveUnblockRequest,
       setLessonBlocked,
     }),
     [
@@ -240,10 +324,14 @@ export default function AdminDataProvider({ children }) {
       reloadPendingTeachers,
       reloadCategories,
       reloadCourses,
+      readNotifications,
+      readNotification,
       addCategory,
       updateCategory,
       deleteCategory,
+      updateCourse,
       setCourseBlocked,
+      resolveUnblockRequest,
       setLessonBlocked,
     ],
   )

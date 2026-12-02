@@ -1,7 +1,9 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
+import ConfirmDialog from '../../components/ConfirmDialog'
 import CourseCover from '../../components/CourseCover'
 import Eyebrow from '../../components/Eyebrow'
 import Field from '../../components/Field'
@@ -9,7 +11,7 @@ import PageHeader from '../../components/PageHeader'
 import SectionTitle from '../../components/SectionTitle'
 import Select from '../../components/Select'
 import Tag from '../../components/Tag'
-import ConfirmAction from '../../components/admin/ConfirmAction'
+import AdminFlash from '../../components/admin/AdminFlash'
 import ReasonForm from '../../components/admin/ReasonForm'
 import { useAdminData } from '../../context/useAdminData'
 import { courseStatus } from '../../utils/admin'
@@ -27,6 +29,7 @@ const statusFilter = [
   { value: 'published', label: 'Опубликованные' },
   { value: 'draft', label: 'Черновики' },
   { value: 'blocked', label: 'Заблокированные' },
+  { value: 'unblock', label: 'Заявки на разблокировку' },
   { value: 'complaints', label: 'Есть жалобы' },
 ]
 
@@ -37,8 +40,29 @@ const countBlocked = (course) =>
     0,
   )
 
+/** Селект категории в строке списка курсов. */
+function CourseCategorySelect({ course, options, value, disabled, onChange }) {
+  if (options.length === 0) return course.categoryName || '—'
+  const selectOptions =
+    value === ''
+      ? [{ value: '', label: 'Выберите категорию' }, ...options]
+      : options.some((item) => item.value === value)
+        ? options
+        : [{ value, label: course.categoryName || '—' }, ...options]
+  return (
+    <Select
+      className="crs__category-select"
+      aria-label={`Категория курса «${course.title}»`}
+      value={value}
+      options={selectOptions}
+      disabled={disabled}
+      onChange={onChange}
+    />
+  )
+}
+
 /** Структура курса: модули и уроки с отдельной блокировкой. */
-function CourseStructure({ course, busy, onBlockLesson, onUnblockLesson }) {
+function CourseStructure({ course, busy, onBlockLesson, onRequestUnblockLesson }) {
   const [reasonFor, setReasonFor] = useState(null)
   const modules = course.modules ?? []
   const offsets = modules.map((_, index) =>
@@ -71,14 +95,15 @@ function CourseStructure({ course, busy, onBlockLesson, onUnblockLesson }) {
                     {lesson.isBlocked && <Tag tone="truffle">Скрыт от студентов</Tag>}
                     <span className="crs__lesson-action">
                       {lesson.isBlocked ? (
-                        <ConfirmAction
-                          label="Разблокировать"
-                          question="Разблокировать урок?"
+                        <Button
                           kind="ghost"
+                          size="sm"
                           disabled={busy}
-                          ariaLabel={`Разблокировать урок «${lesson.title}»`}
-                          onConfirm={() => onUnblockLesson(course, lesson)}
-                        />
+                          aria-label={`Разблокировать урок «${lesson.title}»`}
+                          onClick={() => onRequestUnblockLesson(course, lesson)}
+                        >
+                          Разблокировать
+                        </Button>
                       ) : (
                         <Button
                           kind="ghost"
@@ -121,20 +146,34 @@ export default function CoursesPage() {
   const {
     courses,
     categories,
+    pendingUnblockRequests,
     loading,
     error,
     reloadCourses,
+    updateCourse,
     setCourseBlocked,
+    resolveUnblockRequest,
     setLessonBlocked,
   } = useAdminData()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const search = searchParams.get('q') ?? ''
+  const setSearch = (value) => {
+    setSearchParams(value ? { q: value } : {}, { replace: true })
+  }
   const [categoryId, setCategoryId] = useState('all')
   const [teacherId, setTeacherId] = useState('all')
   const [status, setStatus] = useState('all')
-  const [search, setSearch] = useState('')
   const [openId, setOpenId] = useState(null)
   const [blockingId, setBlockingId] = useState(null)
+  const [categoryBusyId, setCategoryBusyId] = useState(null)
+  const [pendingCategoryById, setPendingCategoryById] = useState({})
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState(null)
+  const [approveTarget, setApproveTarget] = useState(null)
+  const [rejectTarget, setRejectTarget] = useState(null)
+  const [rejectNote, setRejectNote] = useState('')
+  const [unblockTarget, setUnblockTarget] = useState(null)
+  const [lessonUnblockTarget, setLessonUnblockTarget] = useState(null)
 
   const teacherMap = new Map()
   for (const c of courses) {
@@ -152,7 +191,12 @@ export default function CoursesPage() {
     return (
       (categoryId === 'all' || String(item.categoryId) === String(categoryId)) &&
       (teacherId === 'all' || String(item.teacherId) === String(teacherId)) &&
-      (status === 'all' || (status === 'complaints' ? item.complaints > 0 : state === status)) &&
+      (status === 'all' ||
+        (status === 'complaints'
+          ? item.complaints > 0
+          : status === 'unblock'
+            ? item.unblockRequestPending
+            : state === status)) &&
       (!needle || item.title.toLowerCase().includes(needle))
     )
   })
@@ -160,6 +204,32 @@ export default function CoursesPage() {
   const blockedCount = courses.filter((item) => item.isBlocked).length
 
   const say = (text, isError = false) => setFlash({ text, error: isError })
+
+  const categoryOptions = categories.map((item) => ({ value: String(item.id), label: item.name }))
+
+  const handleCategoryChange = async (course, nextCategoryId) => {
+    if (busy || categoryBusyId || !nextCategoryId || String(nextCategoryId) === String(course.categoryId)) return
+    const nextName = categories.find((item) => String(item.id) === String(nextCategoryId))?.name
+    setCategoryBusyId(course.id)
+    setPendingCategoryById((prev) => ({ ...prev, [course.id]: nextCategoryId }))
+    try {
+      await updateCourse(course.id, { categoryId: Number(nextCategoryId) })
+      say(
+        nextName
+          ? `Категория курса «${course.title}» изменена на «${nextName}».`
+          : `Категория курса «${course.title}» обновлена.`,
+      )
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'Не удалось сменить категорию', true)
+    } finally {
+      setPendingCategoryById((prev) => {
+        const next = { ...prev }
+        delete next[course.id]
+        return next
+      })
+      setCategoryBusyId(null)
+    }
+  }
 
   const handleBlockCourse = async (course, reason) => {
     if (busy) return
@@ -175,12 +245,42 @@ export default function CoursesPage() {
     }
   }
 
-  const handleUnblockCourse = async (course) => {
-    if (busy) return
+  const confirmApproveUnblock = async () => {
+    if (!approveTarget || busy) return
     setBusy(true)
     try {
-      await setCourseBlocked(course.id, false)
-      say(`Курс «${course.title}» разблокирован.`)
+      await resolveUnblockRequest(approveTarget.id, { action: 'approve' })
+      say(`Курс «${approveTarget.title}» разблокирован.`)
+      setApproveTarget(null)
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'Не удалось разблокировать курс', true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmRejectUnblock = async () => {
+    if (!rejectTarget || busy) return
+    setBusy(true)
+    try {
+      await resolveUnblockRequest(rejectTarget.id, { action: 'reject', note: rejectNote.trim() })
+      say(`Заявка на разблокировку курса «${rejectTarget.title}» отклонена.`)
+      setRejectTarget(null)
+      setRejectNote('')
+    } catch (err) {
+      say(err instanceof Error ? err.message : 'Не удалось отклонить заявку', true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmUnblockCourse = async () => {
+    if (!unblockTarget || busy) return
+    setBusy(true)
+    try {
+      await setCourseBlocked(unblockTarget.id, false)
+      say(`Курс «${unblockTarget.title}» разблокирован.`)
+      setUnblockTarget(null)
     } catch (err) {
       say(err instanceof Error ? err.message : 'Не удалось разблокировать курс', true)
     } finally {
@@ -201,12 +301,14 @@ export default function CoursesPage() {
     }
   }
 
-  const handleUnblockLesson = async (course, lesson) => {
-    if (busy) return
+  const confirmUnblockLesson = async () => {
+    if (!lessonUnblockTarget || busy) return
+    const { course, lesson } = lessonUnblockTarget
     setBusy(true)
     try {
       await setLessonBlocked(course.id, lesson.id, false)
       say(`Урок «${lesson.title}» разблокирован.`)
+      setLessonUnblockTarget(null)
     } catch (err) {
       say(err instanceof Error ? err.message : 'Не удалось разблокировать урок', true)
     } finally {
@@ -218,7 +320,7 @@ export default function CoursesPage() {
     <AdminLayout>
       <PageHeader
         title="Курсы и уроки"
-        sub={`Модерация: блокировка и разблокировка курсов и отдельных уроков. Заблокировано курсов: ${blockedCount}.`}
+        sub={`Модерация: блокировка и разблокировка курсов и отдельных уроков. Заблокировано курсов: ${blockedCount}. Заявок на разблокировку: ${pendingUnblockRequests ?? 0}.`}
       />
 
       <div className="admin-toolbar">
@@ -246,11 +348,7 @@ export default function CoursesPage() {
 
       <SectionTitle right={<Eyebrow>{visible.length} из {courses.length}</Eyebrow>}>Курсы платформы</SectionTitle>
 
-      {flash && (
-        <p className={flash.error ? 'admin-flash admin-flash--error' : 'admin-flash'} role={flash.error ? 'alert' : 'status'}>
-          {flash.text}
-        </p>
-      )}
+      <AdminFlash flash={flash} />
 
       {error && courses.length === 0 ? (
         <Card className="admin-empty" role="alert">
@@ -283,7 +381,18 @@ export default function CoursesPage() {
                     <div className="crs__title">{course.title}</div>
                     <div className="crs__teacher">{course.teacherName || '—'}</div>
                   </div>
-                  <div className="crs__category">{course.categoryName || '—'}</div>
+                  <div className="crs__category">
+                    <CourseCategorySelect
+                      course={course}
+                      options={categoryOptions}
+                      value={
+                        pendingCategoryById[course.id] ??
+                        (course.categoryId != null ? String(course.categoryId) : '')
+                      }
+                      disabled={busy || categoryBusyId === course.id}
+                      onChange={(event) => handleCategoryChange(course, event.target.value)}
+                    />
+                  </div>
                   <div className="crs__counts">
                     <span>
                       {pluralize(total, 'урок', 'урока', 'уроков')}
@@ -295,6 +404,7 @@ export default function CoursesPage() {
                   </div>
                   <div className="crs__status">
                     <Tag tone={statusMeta[state].tone}>{statusMeta[state].label}</Tag>
+                    {course.unblockRequestPending && <Tag tone="blue">Заявка на разблокировку</Tag>}
                   </div>
                   <div className="crs__actions">
                     <Button
@@ -307,14 +417,17 @@ export default function CoursesPage() {
                       {open ? 'Скрыть уроки' : 'Уроки'}
                     </Button>
                     {course.isBlocked ? (
-                      <ConfirmAction
-                        label="Разблокировать"
-                        question="Разблокировать курс?"
-                        kind="secondary"
-                        disabled={busy}
-                        ariaLabel={`Разблокировать курс «${course.title}»`}
-                        onConfirm={() => handleUnblockCourse(course)}
-                      />
+                      course.unblockRequestPending ? null : (
+                        <Button
+                          kind="secondary"
+                          size="sm"
+                          disabled={busy}
+                          aria-label={`Разблокировать курс «${course.title}»`}
+                          onClick={() => setUnblockTarget(course)}
+                        >
+                          Разблокировать
+                        </Button>
+                      )
                     ) : (
                       <Button
                         kind="danger"
@@ -331,6 +444,37 @@ export default function CoursesPage() {
                 </div>
 
                 {course.isBlocked && course.reason && <div className="crs__note">Причина блокировки: {course.reason}</div>}
+                {course.unblockRequestPending && (
+                  <div className="crs__request">
+                    <div className="crs__note crs__note--request">
+                      Заявка преподавателя
+                      {course.unblockRequest?.message ? `: ${course.unblockRequest.message}` : ' без комментария'}
+                    </div>
+                    <div className="crs__request-actions">
+                      <Button
+                        kind="dark"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={`Одобрить заявку на разблокировку курса «${course.title}»`}
+                        onClick={() => setApproveTarget(course)}
+                      >
+                        Одобрить
+                      </Button>
+                      <Button
+                        kind="danger"
+                        size="sm"
+                        disabled={busy}
+                        aria-label={`Отклонить заявку на разблокировку курса «${course.title}»`}
+                        onClick={() => {
+                          setRejectNote('')
+                          setRejectTarget(course)
+                        }}
+                      >
+                        Отклонить
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 {!course.isBlocked && course.complaintNote && <div className="crs__note">{course.complaintNote}</div>}
 
                 {blocking && (
@@ -350,7 +494,7 @@ export default function CoursesPage() {
                       course={course}
                       busy={busy}
                       onBlockLesson={handleBlockLesson}
-                      onUnblockLesson={handleUnblockLesson}
+                      onRequestUnblockLesson={(c, lesson) => setLessonUnblockTarget({ course: c, lesson })}
                     />
                   </div>
                 )}
@@ -358,6 +502,84 @@ export default function CoursesPage() {
             )
           })}
         </ul>
+      )}
+
+      {approveTarget && (
+        <ConfirmDialog
+          title="Одобрить заявку?"
+          message={`Одобрить заявку и разблокировать курс «${approveTarget.title}»?`}
+          cancelLabel="Отмена"
+          confirmLabel="Одобрить"
+          confirmKind="dark"
+          busy={busy}
+          busyLabel="Одобряем…"
+          onCancel={() => {
+            if (!busy) setApproveTarget(null)
+          }}
+          onConfirm={confirmApproveUnblock}
+        />
+      )}
+
+      {rejectTarget && (
+        <ConfirmDialog
+          title="Отклонить заявку?"
+          message={`Отклонить заявку на разблокировку курса «${rejectTarget.title}»? Курс останется заблокированным.`}
+          cancelLabel="Отмена"
+          confirmLabel="Отклонить"
+          confirmKind="danger"
+          busy={busy}
+          busyLabel="Отклоняем…"
+          onCancel={() => {
+            if (!busy) {
+              setRejectTarget(null)
+              setRejectNote('')
+            }
+          }}
+          onConfirm={confirmRejectUnblock}
+        >
+          <Field
+            label="Комментарий преподавателю (необязательно)"
+            multiline
+            rows={2}
+            maxLength={1000}
+            placeholder="Кратко укажите, что нужно исправить"
+            value={rejectNote}
+            disabled={busy}
+            onChange={(event) => setRejectNote(event.target.value)}
+          />
+        </ConfirmDialog>
+      )}
+
+      {unblockTarget && (
+        <ConfirmDialog
+          title="Разблокировать курс?"
+          message={`Разблокировать курс «${unblockTarget.title}»?`}
+          cancelLabel="Отмена"
+          confirmLabel="Разблокировать"
+          confirmKind="dark"
+          busy={busy}
+          busyLabel="Разблокируем…"
+          onCancel={() => {
+            if (!busy) setUnblockTarget(null)
+          }}
+          onConfirm={confirmUnblockCourse}
+        />
+      )}
+
+      {lessonUnblockTarget && (
+        <ConfirmDialog
+          title="Разблокировать урок?"
+          message={`Разблокировать урок «${lessonUnblockTarget.lesson.title}»?`}
+          cancelLabel="Отмена"
+          confirmLabel="Разблокировать"
+          confirmKind="dark"
+          busy={busy}
+          busyLabel="Разблокируем…"
+          onCancel={() => {
+            if (!busy) setLessonUnblockTarget(null)
+          }}
+          onConfirm={confirmUnblockLesson}
+        />
       )}
     </AdminLayout>
   )

@@ -65,6 +65,15 @@ enum AttemptStatus {
   @@map("attempt_status")
 }
 
+// Заявка преподавателя на разблокировку курса (ДОПОЛНЕНИЕ К ДИАГРАММЕ).
+enum UnblockRequestStatus {
+  pending // ждёт решения администратора
+  approved // курс разблокирован
+  rejected // заявка отклонена
+
+  @@map("unblock_request_status")
+}
+
 // ------------------------------------------------------------------ Пользователи и роли
 
 model Role {
@@ -102,6 +111,9 @@ model User {
   // ДОПОЛНЕНИЕ К ДИАГРАММЕ (см. миграцию auth_extras)
   teacherApproved Boolean        @default(false) @map("teacher_approved")
   refreshTokens   RefreshToken[]
+
+  unblockRequests         CourseUnblockRequest[] @relation("UnblockRequestTeacher")
+  resolvedUnblockRequests CourseUnblockRequest[] @relation("UnblockRequestResolver")
 
   @@index([roleId])
   @@map("users")
@@ -150,9 +162,34 @@ model Course {
   homeworks   Homework[]
   tests       Test[]
 
+  unblockRequests CourseUnblockRequest[]
+
   @@index([categoryId])
   @@index([teacherId])
   @@map("courses")
+}
+
+// ДОПОЛНЕНИЕ К ДИАГРАММЕ: заявка преподавателя на разблокировку курса.
+model CourseUnblockRequest {
+  id           Int                  @id @default(autoincrement())
+  courseId     Int                  @map("course_id")
+  teacherId    Int                  @map("teacher_id")
+  message      String?              @db.Text
+  status       UnblockRequestStatus @default(pending)
+  adminNote    String?              @map("admin_note") @db.Text
+  resolvedAt   DateTime?            @map("resolved_at") @db.Timestamptz(6)
+  resolvedById Int?                 @map("resolved_by_id")
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  course     Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  teacher    User   @relation("UnblockRequestTeacher", fields: [teacherId], references: [id], onDelete: Cascade)
+  resolvedBy User?  @relation("UnblockRequestResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([courseId, status])
+  @@index([teacherId, status])
+  @@index([status])
+  @@map("course_unblock_requests")
 }
 
 // ДОПОЛНЕНИЕ К ДИАГРАММЕ: модуль (раздел) программы курса. Уроки, ДЗ и тесты ссылаются на модуль,

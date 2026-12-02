@@ -8,11 +8,24 @@ import {
   validateEmail,
   validateName,
 } from '../validation.js'
-import { COURSE_STATUS_LABEL, displayStatus, slugify, teacherName } from '../services/dto.js'
+import { COURSE_STATUS_LABEL, displayStatus, slugify, teacherName, toUnblockRequestDto } from '../services/dto.js'
 import { optInt, optString, parseCourseFields } from '../services/editor.js'
 import { fullName } from '../services/names.js'
 import { notify } from '../services/notifications.js'
+import { parseLimit, parsePage } from '../services/pagination.js'
 import { toPublicUser } from '../services/userMapper.js'
+
+async function resolvePendingUnblockRequests(prisma, courseId, { status, resolvedById, adminNote = null }) {
+  return prisma.courseUnblockRequest.updateMany({
+    where: { courseId, status: 'pending' },
+    data: {
+      status,
+      adminNote,
+      resolvedAt: new Date(),
+      resolvedById,
+    },
+  })
+}
 
 const ROLE_CODES = ['student', 'teacher', 'admin']
 const STATUSES = ['active', 'pending', 'blocked']
@@ -24,8 +37,8 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
   // GET /api/admin/users?role=&status=&q=&page=&limit=
   router.get('/users', async (req, res) => {
     const { role, status, q } = req.query
-    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)
-    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20))
+    const page = parsePage(req.query)
+    const limit = parseLimit(req.query, { fallback: 20, max: 100 })
 
     if (role && !ROLE_CODES.includes(role)) throw badRequest('Неизвестная роль', { role: 'Допустимо: student, teacher, admin' })
     if (status && !STATUSES.includes(status)) throw badRequest('Неизвестный статус', { status: 'Допустимо: active, pending, blocked' })
@@ -56,9 +69,6 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     ])
     res.json({ items: users.map((u) => toPublicUser(u, { avatar: false })), total, page, limit })
   })
-
-  // PATCH /api/admin/users/:id/status  { status: 'active' | 'pending' | 'blocked' }
-  //   active  — одобрить преподавателя / разблокировать пользовател
 
   // PATCH /api/admin/users/:id  { firstName?, lastName?, middleName?, email?, role? }
   // Редактирование профиля пользователя. Свою роль менять нельзя; последнего админа — тоже.
@@ -147,7 +157,9 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
 
     res.json({ user: toPublicUser(updated, { avatar: false }) })
   })
-я
+
+  // PATCH /api/admin/users/:id/status  { status: 'active' | 'pending' | 'blocked' }
+  //   active  — одобрить преподавателя / разблокировать пользователя
   //   blocked — заблокировать (все сессии пользователя отзываются)
   //   pending — вернуть преподавателя в ожидание проверки
   router.patch('/users/:id/status', async (req, res) => {
@@ -176,8 +188,6 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     if (status === 'blocked') await tokens.revokeAllForUser(id)
     res.json({ user: toPublicUser(updated, { avatar: false }) })
   })
-
-  
 
   // POST /api/admin/users/:id/reject-teacher
   // Отклонить заявку: письмо заявителю + удаление pending-аккаунта (учётка не создаётся / не активируется).
@@ -217,7 +227,8 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
 
     res.json({ ok: true, rejectedUserId: snapshot.id, email: snapshot.email, mailSent: Boolean(mail?.sent) })
   })
-// ------------------------------------------------------------------ категории
+
+  // ------------------------------------------------------------------ категории
 
   const categoryDto = (c) => ({
     id: c.id,
@@ -284,6 +295,12 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       },
     },
     lessons: { where: { moduleId: null }, orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, isBlocked: true, blockReason: true } },
+    unblockRequests: {
+      where: { status: 'pending' },
+      orderBy: { createdAt: 'desc' },
+      take: 1,
+      select: { id: true, message: true, status: true, createdAt: true, teacherId: true },
+    },
   }
 
   const lessonDto = (l) => ({ id: l.id, title: l.title, isBlocked: l.isBlocked, reason: l.blockReason ?? '' })
@@ -298,6 +315,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       homework: m._count.homeworks,
     }))
     if (c.lessons.length > 0) modules.push({ id: null, title: 'Материалы курса', lessons: c.lessons.map(lessonDto), tests: 0, homework: 0 })
+    const pendingUnblock = Array.isArray(c.unblockRequests) ? c.unblockRequests[0] ?? null : null
     return {
       id: c.id,
       slug: c.slug,
@@ -317,6 +335,8 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       reason: c.blockReason ?? '',
       complaints: c.complaintsCount,
       complaintNote: c.complaintNote ?? '',
+      unblockRequest: toUnblockRequestDto(pendingUnblock, { includeTeacherId: true }),
+      unblockRequestPending: Boolean(pendingUnblock),
       modules: modules.filter((m) => m.lessons.length > 0 || m.tests > 0 || m.homework > 0),
     }
   }
@@ -327,7 +347,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     return course
   }
 
-  // GET /api/admin/courses?q=&category=<id>&status=published|draft|blocked|complaints
+  // GET /api/admin/courses?q=&category=<id>&status=published|draft|blocked|complaints|unblock
   router.get('/courses', async (req, res) => {
     const { q, category, status } = req.query
     const where = {}
@@ -337,21 +357,27 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       where.categoryId = id
     }
     if (status !== undefined) {
-      if (!['published', 'draft', 'blocked', 'complaints'].includes(status)) {
-        throw badRequest('Некорректный статус', { status: 'Допустимо: published, draft, blocked, complaints' })
+      if (!['published', 'draft', 'blocked', 'complaints', 'unblock'].includes(status)) {
+        throw badRequest('Некорректный статус', { status: 'Допустимо: published, draft, blocked, complaints, unblock' })
       }
       if (status === 'blocked') where.isBlocked = true
       else if (status === 'complaints') Object.assign(where, { complaintsCount: { gt: 0 }, isBlocked: false })
+      else if (status === 'unblock') Object.assign(where, { isBlocked: true, unblockRequests: { some: { status: 'pending' } } })
       else Object.assign(where, { status, isBlocked: false })
     }
     if (typeof q === 'string' && q.trim()) {
       const contains = { contains: q.trim(), mode: 'insensitive' }
       where.OR = [{ title: contains }, { teacher: { OR: [{ firstName: contains }, { lastName: contains }] } }]
     }
-    const courses = await prisma.course.findMany({ where, orderBy: { id: 'asc' }, include: adminCourseInclude })
+    const [courses, complaintCourses, pendingUnblockRequests] = await Promise.all([
+      prisma.course.findMany({ where, orderBy: { id: 'asc' }, include: adminCourseInclude }),
+      prisma.course.count({ where: { complaintsCount: { gt: 0 }, isBlocked: false } }),
+      prisma.courseUnblockRequest.count({ where: { status: 'pending' } }),
+    ])
     res.json({
       items: courses.map(adminCourseDto),
-      complaintCourses: await prisma.course.count({ where: { complaintsCount: { gt: 0 }, isBlocked: false } }),
+      complaintCourses,
+      pendingUnblockRequests,
     })
   })
 
@@ -367,6 +393,54 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     const data = await parseCourseFields(prisma, body, { create: true })
     const course = await prisma.course.create({ data: { ...data, teacherId, status: body.status === 'published' ? 'published' : 'draft' }, select: { id: true } })
     res.status(201).json({ course: adminCourseDto(await loadAdminCourse(course.id)) })
+  })
+
+  // Решение по заявке: { action: 'approve' | 'reject', note? }
+  // approve — разблокирует курс; reject — оставляет блок, уведомляет преподавателя
+  router.post('/courses/:id/unblock-request', async (req, res) => {
+    const course = await loadAdminCourse(toId(req.params.id))
+    const pending = course.unblockRequests?.[0]
+    if (!pending) throw notFound('Открытая заявка на разблокировку не найдена')
+
+    const body = req.body ?? {}
+    const action = body.action
+    if (!['approve', 'reject'].includes(action)) {
+      throw badRequest('Укажите действие', { action: 'Допустимо: approve, reject' })
+    }
+    const note = optString(body, 'note', { max: 1000, label: 'Комментарий' }) ?? ''
+
+    if (action === 'approve') {
+      await prisma.course.update({
+        where: { id: course.id },
+        data: { isBlocked: false, blockReason: null },
+      })
+      await resolvePendingUnblockRequests(prisma, course.id, {
+        status: 'approved',
+        resolvedById: req.user.id,
+        adminNote: note || null,
+      })
+      await notify(prisma, course.teacherId, {
+        kind: 'info',
+        title: `Курс «${course.title}» разблокирован`,
+        body: note || 'Заявка на разблокировку одобрена',
+        link: `/teacher/courses/${course.id}`,
+      })
+    } else {
+      if (!course.isBlocked) throw conflict('Курс уже разблокирован', undefined, 'COURSE_NOT_BLOCKED')
+      await resolvePendingUnblockRequests(prisma, course.id, {
+        status: 'rejected',
+        resolvedById: req.user.id,
+        adminNote: note || null,
+      })
+      await notify(prisma, course.teacherId, {
+        kind: 'info',
+        title: `Заявка на разблокировку курса «${course.title}» отклонена`,
+        body: note || null,
+        link: `/teacher/courses/${course.id}`,
+      })
+    }
+
+    res.json({ course: adminCourseDto(await loadAdminCourse(course.id)) })
   })
 
   // Редактирование полей, блокировка (isBlocked + reason), жалобы (complaints, complaintNote)
@@ -397,10 +471,17 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     }
     await prisma.course.update({ where: { id: existing.id }, data })
     if (body.isBlocked !== undefined && body.isBlocked !== existing.isBlocked) {
+      if (!body.isBlocked) {
+        await resolvePendingUnblockRequests(prisma, existing.id, {
+          status: 'approved',
+          resolvedById: req.user.id,
+        })
+      }
       await notify(prisma, existing.teacherId, {
         kind: 'info',
         title: body.isBlocked ? `Курс «${existing.title}» заблокирован администратором` : `Курс «${existing.title}» разблокирован`,
         body: body.isBlocked ? data.blockReason : null,
+        link: `/teacher/courses/${existing.id}`,
       })
     }
     res.json({ course: adminCourseDto(await loadAdminCourse(existing.id)) })

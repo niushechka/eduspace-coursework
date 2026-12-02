@@ -69,13 +69,13 @@ export default function CoursesPage() {
                   </div>
                   <div className="course-list__status">
                     <Tag tone={status.tone}>{status.label}</Tag>
+                    {course.status === 'blocked' && course.unblockRequestPending && (
+                      <span className="course-list__students">Заявка на разблокировку отправлена</span>
+                    )}
                     <span className="course-list__students">
                       {pluralize(students, 'студент', 'студента', 'студентов')}
                     </span>
                   </div>
-                  <Button kind="secondary" size="sm" to={`/teacher/courses/${course.id}`}>
-                    {course.status === 'blocked' ? 'Подробнее' : 'Редактировать'}
-                  </Button>
                 </li>
               )
             })}

@@ -9,14 +9,22 @@ import './admin/admin.css'
 /** Кабинет администратора: общий каркас с меню роли «Администратор». */
 export default function AdminLayout({ children }) {
   const { user, logout, avatarUrl } = useAuth()
-  const { pendingTeachers, complaintCourses } = useAdminData()
+  const {
+    pendingTeachers,
+    complaintCourses,
+    pendingUnblockRequests,
+    notifications,
+    readNotifications,
+    readNotification,
+  } = useAdminData()
   const navigate = useNavigate()
   const searchIndex = useAdminSearchIndex()
+  const coursesBadge = (complaintCourses ?? 0) + (pendingUnblockRequests ?? 0)
 
   const menu = [
     { label: 'Пользователи', to: '/admin/users', count: pendingTeachers },
     { label: 'Категории курсов', to: '/admin/categories' },
-    { label: 'Курсы и уроки', to: '/admin/courses', count: complaintCourses },
+    { label: 'Курсы и уроки', to: '/admin/courses', count: coursesBadge },
   ]
 
   const handleLogout = async () => {
@@ -33,6 +41,11 @@ export default function AdminLayout({ children }) {
         avatarUrl,
       }}
       onLogout={handleLogout}
+      notifications={{
+        items: notifications,
+        onReadAll: readNotifications,
+        onReadOne: readNotification,
+      }}
       search={{ placeholder: 'Поиск по кабинету', index: searchIndex }}
     >
       {children}

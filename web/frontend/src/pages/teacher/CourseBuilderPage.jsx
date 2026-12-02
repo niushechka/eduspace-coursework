@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useCatalog } from '../../api/useCatalog'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
+import Field from '../../components/Field'
 import PageHeader from '../../components/PageHeader'
 import Tabs from '../../components/Tabs'
 import Tag from '../../components/Tag'
@@ -32,6 +33,7 @@ export default function CourseBuilderPage() {
     loadCourse,
     updateCourse,
     setCourseStatus,
+    requestCourseUnblock,
     updateItem,
     deleteItem,
     uploadLessonVideo,
@@ -46,6 +48,10 @@ export default function CourseBuilderPage() {
   const [issues, setIssues] = useState([])
   const [actionError, setActionError] = useState('')
   const [statusBusy, setStatusBusy] = useState(false)
+  const [unblockOpen, setUnblockOpen] = useState(false)
+  const [unblockMessage, setUnblockMessage] = useState('')
+  const [unblockBusy, setUnblockBusy] = useState(false)
+  const [unblockFlash, setUnblockFlash] = useState('')
 
   useEffect(() => {
     if (!numCourseId) return undefined
@@ -138,6 +144,24 @@ export default function CourseBuilderPage() {
     }
   }
 
+  const handleUnblockRequest = async (event) => {
+    event.preventDefault()
+    if (unblockBusy || course.unblockRequestPending) return
+    setUnblockBusy(true)
+    setActionError('')
+    setUnblockFlash('')
+    try {
+      await requestCourseUnblock(course.id, unblockMessage.trim())
+      setUnblockOpen(false)
+      setUnblockMessage('')
+      setUnblockFlash('Заявка на разблокировку отправлена администратору.')
+    } catch (err) {
+      setActionError(err?.message ?? 'Не удалось отправить заявку')
+    } finally {
+      setUnblockBusy(false)
+    }
+  }
+
   const editorProps = selected
     ? {
         item: selected,
@@ -207,6 +231,52 @@ export default function CourseBuilderPage() {
           <span className="notice__title">Курс заблокирован администратором</span>
           {course.blockedReason && <span>{course.blockedReason}</span>}
           <span>Редактирование и публикация недоступны, пока блокировка не снята.</span>
+          {course.unblockRequestPending ? (
+            <span>Заявка на разблокировку уже отправлена — ожидайте решения администратора.</span>
+          ) : (
+            <div className="builder__unblock">
+              {!unblockOpen ? (
+                <Button kind="dark" size="sm" onClick={() => setUnblockOpen(true)}>
+                  Запросить разблокировку
+                </Button>
+              ) : (
+                <form className="builder__unblock-form" onSubmit={handleUnblockRequest}>
+                  <Field
+                    label="Комментарий для администратора (необязательно)"
+                    multiline
+                    rows={2}
+                    maxLength={1000}
+                    placeholder="Что исправлено или почему стоит снять блокировку"
+                    value={unblockMessage}
+                    onChange={(event) => setUnblockMessage(event.target.value)}
+                  />
+                  <div className="builder__unblock-actions">
+                    <Button kind="dark" size="sm" type="submit" disabled={unblockBusy}>
+                      {unblockBusy ? 'Отправляем…' : 'Отправить заявку'}
+                    </Button>
+                    <Button
+                      kind="secondary"
+                      size="sm"
+                      type="button"
+                      disabled={unblockBusy}
+                      onClick={() => {
+                        setUnblockOpen(false)
+                        setUnblockMessage('')
+                      }}
+                    >
+                      Отмена
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {unblockFlash && (
+        <div className="notice notice--ok" role="status">
+          {unblockFlash}
         </div>
       )}
 

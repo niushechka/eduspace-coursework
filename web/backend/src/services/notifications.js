@@ -3,6 +3,19 @@ export async function notify(prisma, userId, { kind = 'info', title, body = null
   return prisma.notification.create({ data: { userId, kind, title, body, link } })
 }
 
+/** Уведомить всех активных администраторов (например, о заявке преподавателя). */
+export async function notifyAdmins(prisma, { kind = 'info', title, body = null, link = null }) {
+  const admins = await prisma.user.findMany({
+    where: { role: { code: 'admin' }, isBlocked: false },
+    select: { id: true },
+  })
+  if (admins.length === 0) return { count: 0 }
+  const { count } = await prisma.notification.createMany({
+    data: admins.map((admin) => ({ userId: admin.id, kind, title, body, link })),
+  })
+  return { count }
+}
+
 export const toNotificationDto = (n) => ({
   id: n.id,
   kind: n.kind,

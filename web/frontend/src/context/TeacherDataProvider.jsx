@@ -296,6 +296,30 @@ export default function TeacherDataProvider({ children }) {
 
   const setCourseStatus = useCallback((courseId, status) => updateCourse(courseId, { status }), [updateCourse])
 
+  const requestCourseUnblock = useCallback(
+    async (courseId, message = '') => {
+      const id = Number(courseId)
+      const unblockRequest = await teacherApi.requestCourseUnblock(id, message)
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        const patch = { unblockRequest, unblockRequestPending: true }
+        const prevDetail = prev.data.courseDetails[id]
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            courses: prev.data.courses.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+            courseDetails: prevDetail
+              ? { ...prev.data.courseDetails, [id]: { ...prevDetail, ...patch } }
+              : prev.data.courseDetails,
+          },
+        }
+      })
+      return unblockRequest
+    },
+    [teacherKey],
+  )
+
   const deleteCourse = useCallback(
     async (courseId) => {
       const id = Number(courseId)
@@ -662,6 +686,7 @@ export default function TeacherDataProvider({ children }) {
       createCourse,
       updateCourse,
       setCourseStatus,
+      requestCourseUnblock,
       deleteCourse,
       addModule,
       renameModule,
@@ -692,6 +717,7 @@ export default function TeacherDataProvider({ children }) {
       createCourse,
       updateCourse,
       setCourseStatus,
+      requestCourseUnblock,
       deleteCourse,
       addModule,
       renameModule,

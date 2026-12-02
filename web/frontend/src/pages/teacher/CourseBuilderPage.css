@@ -20,6 +20,23 @@
   margin-top: 24px;
 }
 
+.builder__unblock {
+  margin-top: 10px;
+}
+
+.builder__unblock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 480px;
+}
+
+.builder__unblock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Структура */
 .structure {
   display: flex;

@@ -404,6 +404,73 @@ describe('кабинет администратора', () => {
     assert.equal((await client.post('/api/admin/courses', { teacherId: f.student.id, categoryId: f.category.id, title: 'Курс', description: 'Описание курса не короче 20 символов' }, { token: admin })).status, 400)
   })
 
+  it('преподаватель может запросить разблокировку курса; дубликат запрещён; админ одобряет и отклоняет', async () => {
+    assert.equal(
+      (await client.post(`/api/teacher/courses/${f.course.id}/unblock-request`, { message: 'Исправил материалы' }, { token: teacher })).status,
+      409,
+      'курс ещё не заблокирован',
+    )
+
+    await client.patch(`/api/admin/courses/${f.course.id}`, { isBlocked: true, reason: 'Жалоба на материалы' }, { token: admin })
+
+    const created = await client.post(
+      `/api/teacher/courses/${f.course.id}/unblock-request`,
+      { message: 'Исправил материалы курса' },
+      { token: teacher },
+    )
+    assert.equal(created.status, 201)
+    assert.equal(created.body.unblockRequest.status, 'pending')
+
+    const dup = await client.post(
+      `/api/teacher/courses/${f.course.id}/unblock-request`,
+      { message: 'Ещё раз' },
+      { token: teacher },
+    )
+    assert.equal(dup.status, 409)
+    assert.equal(dup.body.error.code, 'UNBLOCK_REQUEST_EXISTS')
+
+    const teacherView = await client.get(`/api/teacher/courses/${f.course.id}`, { token: teacher })
+    assert.equal(teacherView.body.course.unblockRequestPending, true)
+    assert.equal(teacherView.body.course.unblockRequest.message, 'Исправил материалы курса')
+
+    const adminList = await client.get('/api/admin/courses?status=unblock', { token: admin })
+    assert.equal(adminList.body.items.length, 1)
+    assert.equal(adminList.body.pendingUnblockRequests, 1)
+    assert.equal(adminList.body.items[0].unblockRequestPending, true)
+
+    const adminNotes = await client.get('/api/notifications', { token: admin })
+    assert.ok(adminNotes.body.items.some((n) => /разблокировку курса/i.test(n.title)))
+
+    const rejected = await client.post(
+      `/api/admin/courses/${f.course.id}/unblock-request`,
+      { action: 'reject', note: 'Недостаточно правок' },
+      { token: admin },
+    )
+    assert.equal(rejected.status, 200)
+    assert.equal(rejected.body.course.isBlocked, true)
+    assert.equal(rejected.body.course.unblockRequestPending, false)
+
+    const afterReject = await client.get('/api/teacher/notifications', { token: teacher })
+    assert.ok(afterReject.body.items.some((n) => /отклонена/i.test(n.title)))
+
+    const again = await client.post(
+      `/api/teacher/courses/${f.course.id}/unblock-request`,
+      { message: 'Доработал ещё' },
+      { token: teacher },
+    )
+    assert.equal(again.status, 201)
+
+    const approved = await client.post(
+      `/api/admin/courses/${f.course.id}/unblock-request`,
+      { action: 'approve', note: 'Спасибо' },
+      { token: admin },
+    )
+    assert.equal(approved.status, 200)
+    assert.equal(approved.body.course.isBlocked, false)
+    assert.equal(approved.body.course.unblockRequestPending, false)
+    assert.equal((await client.get('/api/admin/courses', { token: admin })).body.pendingUnblockRequests, 0)
+  })
+
   it('блокировка урока требует причину; преподаватель не может блокировать', async () => {
     assert.equal((await client.patch(`/api/admin/lessons/${f.l1.id}`, { isBlocked: true }, { token: admin })).status, 400)
     assert.equal((await client.patch(`/api/admin/lessons/${f.l1.id}`, { isBlocked: true, reason: 'Устарел' }, { token: teacher })).status, 403)

@@ -5,7 +5,7 @@ import express, { Router } from 'express'
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.js'
 import { toId } from '../validation.js'
 import { requireManagedCourse } from '../services/access.js'
-import { courseInclude, COURSE_STATUS_LABEL, displayStatus, toCourseDto } from '../services/dto.js'
+import { courseInclude, COURSE_STATUS_LABEL, displayStatus, toCourseDto, toUnblockRequestDto } from '../services/dto.js'
 import {
   byOrder, itemDto, loadEditorTree, parseCourseFields, parseHomeworkFields, parseLessonFields, parseQuestion,
   parseTestFields, publishIssues, optInt, optString,
@@ -18,6 +18,8 @@ import {
   saveLessonVideoFile,
   VIDEO_EXTENSIONS,
 } from '../services/lessonVideo.js'
+import { fullName } from '../services/names.js'
+import { notifyAdmins } from '../services/notifications.js'
 import { createTeacherPeopleRouter } from './teacherPeople.js'
 
 const KINDS = {
@@ -55,15 +57,17 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
     return entity
   }
 
-  const courseView = (course) => ({
+  const courseView = (course, pendingUnblock = null) => ({
     ...toCourseDto(course),
     status: course.status,
     displayStatus: displayStatus(course),
     statusLabel: COURSE_STATUS_LABEL[displayStatus(course)],
     isBlocked: course.isBlocked,
     blockedReason: course.isBlocked
-      ? `${course.blockReason ?? ''} Устраните замечания и свяжитесь с администратором.`.trim()
+      ? `${course.blockReason ?? ''} Устраните замечания и запросите разблокировку у администратора.`.trim()
       : null,
+    unblockRequest: toUnblockRequestDto(pendingUnblock),
+    unblockRequestPending: Boolean(pendingUnblock),
   })
 
   // ------------------------------------------------------------------ курсы
@@ -77,15 +81,22 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
         _count: { select: { lessons: true, tests: true, homeworks: true, enrollments: { where: { status: { in: ['active', 'completed'] } } } } },
       },
     })
-    const pending = await prisma.enrollment.groupBy({
-      by: ['courseId'],
-      where: { status: 'pending', course: { teacherId: req.user.id } },
-      _count: { _all: true },
-    })
+    const [pending, unblockPending] = await Promise.all([
+      prisma.enrollment.groupBy({
+        by: ['courseId'],
+        where: { status: 'pending', course: { teacherId: req.user.id } },
+        _count: { _all: true },
+      }),
+      prisma.courseUnblockRequest.findMany({
+        where: { teacherId: req.user.id, status: 'pending' },
+        select: { id: true, courseId: true, message: true, createdAt: true, status: true },
+      }),
+    ])
     const pendingBy = new Map(pending.map((p) => [p.courseId, p._count._all]))
+    const unblockBy = new Map(unblockPending.map((r) => [r.courseId, r]))
     res.json({
       items: courses.map((c) => ({
-        ...courseView(c),
+        ...courseView(c, unblockBy.get(c.id) ?? null),
         counts: { lessons: c._count.lessons, tests: c._count.tests, homework: c._count.homeworks },
         pendingRequests: pendingBy.get(c.id) ?? 0,
       })),
@@ -102,10 +113,51 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
     res.status(201).json({ course: courseView(course), modules: [] })
   })
 
+  const pendingUnblockFor = async (courseId) =>
+    prisma.courseUnblockRequest.findFirst({
+      where: { courseId, status: 'pending' },
+      select: { id: true, message: true, createdAt: true, status: true },
+    })
+
   router.get('/courses/:id', async (req, res) => {
     const base = await ownCourse(req)
-    const course = await prisma.course.findUnique({ where: { id: base.id }, include: courseInclude })
-    res.json({ course: courseView(course), modules: await loadEditorTree(prisma, base.id) })
+    const [course, pendingUnblock, modules] = await Promise.all([
+      prisma.course.findUnique({ where: { id: base.id }, include: courseInclude }),
+      pendingUnblockFor(base.id),
+      loadEditorTree(prisma, base.id),
+    ])
+    res.json({ course: courseView(course, pendingUnblock), modules })
+  })
+
+  // POST /api/teacher/courses/:id/unblock-request  { message? }
+  router.post('/courses/:id/unblock-request', async (req, res) => {
+    const course = await ownCourse(req)
+    if (!course.isBlocked) throw conflict('Курс не заблокирован — заявка не нужна', undefined, 'COURSE_NOT_BLOCKED')
+    const existing = await pendingUnblockFor(course.id)
+    if (existing) throw conflict('Заявка на разблокировку уже отправлена', undefined, 'UNBLOCK_REQUEST_EXISTS')
+
+    const message = optString(req.body ?? {}, 'message', { max: 1000, label: 'Сообщение' }) ?? ''
+    const created = await prisma.courseUnblockRequest.create({
+      data: {
+        courseId: course.id,
+        teacherId: req.user.id,
+        message: message || null,
+        status: 'pending',
+      },
+      select: { id: true, message: true, createdAt: true, status: true },
+    })
+
+    const teacherLabel = fullName(req.user) || req.user.email
+    await notifyAdmins(prisma, {
+      kind: 'unblock',
+      title: `Заявка на разблокировку курса «${course.title}»`,
+      body: message
+        ? `${teacherLabel}: ${message}`
+        : `${teacherLabel} просит разблокировать курс`,
+      link: '/admin/courses',
+    })
+
+    res.status(201).json({ unblockRequest: toUnblockRequestDto(created) })
   })
 
   router.patch('/courses/:id', async (req, res) => {
@@ -124,7 +176,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
       data.status = body.status
     }
     const course = await prisma.course.update({ where: { id: base.id }, data, include: courseInclude })
-    res.json({ course: courseView(course) })
+    res.json({ course: courseView(course, await pendingUnblockFor(course.id)) })
   })
 
   router.delete('/courses/:id', async (req, res) => {

@@ -44,6 +44,25 @@
 .crs__category {
   font-size: 16px;
   color: var(--blue);
+  min-width: 0;
+}
+
+.crs__category-select .select__control {
+  font-size: 15px;
+  color: var(--blue);
+  background-color: transparent;
+  border-color: var(--line);
+  padding: 8px 36px 8px 10px;
+  background-position: right 10px center;
+}
+
+.crs__category-select .select__control:hover:not(:disabled) {
+  border-color: var(--oat);
+}
+
+.crs__category-select .select__control:focus {
+  border-color: var(--blue);
+  background-color: var(--input-bg);
 }
 
 .crs__counts {
@@ -71,6 +90,31 @@
   padding: 0 16px 14px 88px;
   font-size: 15px;
   color: var(--truffle);
+}
+
+.crs__note--request {
+  padding-bottom: 0;
+  color: var(--blue);
+}
+
+.crs__request {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 0 16px 14px 88px;
+}
+
+.crs__request .crs__note {
+  padding: 0;
+}
+
+.crs__request-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .crs__panel {
@@ -189,7 +233,8 @@
   }
 
   .crs__note,
-  .crs__panel {
+  .crs__panel,
+  .crs__request {
     padding-left: 16px;
   }
 }
