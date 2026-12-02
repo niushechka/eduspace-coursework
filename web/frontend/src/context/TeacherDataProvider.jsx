@@ -574,9 +574,25 @@ export default function TeacherDataProvider({ children }) {
   const acceptRequest = useCallback(
     async (requestId, courseId) => {
       await teacherApi.updateEnrollment(requestId, 'active')
-      const [requests, courses] = await Promise.all([teacherApi.getRequests(), teacherApi.getCourses()])
-      setState((prev) => (prev.key === teacherKey ? { ...prev, data: { ...prev.data, requests, courses } } : prev))
-      if (courseId) await loadCourseStudents(courseId, { force: true })
+      // Сразу убираем заявку из списка и уменьшаем счётчик курса.
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        const requests = prev.data.requests.filter((item) => item.id !== requestId)
+        const courses = prev.data.courses.map((course) =>
+          courseId && course.id === Number(courseId)
+            ? {
+                ...course,
+                pendingRequests: Math.max(0, (course.pendingRequests ?? 0) - 1),
+                studentsCount: (course.studentsCount ?? 0) + 1,
+              }
+            : course,
+        )
+        return { ...prev, data: { ...prev.data, requests, courses } }
+      })
+      void Promise.all([teacherApi.getRequests(), teacherApi.getCourses()]).then(([requests, courses]) => {
+        setState((prev) => (prev.key === teacherKey ? { ...prev, data: { ...prev.data, requests, courses } } : prev))
+      })
+      if (courseId) void loadCourseStudents(courseId, { force: true })
     },
     [teacherKey, loadCourseStudents],
   )
@@ -584,8 +600,22 @@ export default function TeacherDataProvider({ children }) {
   const declineRequest = useCallback(
     async (requestId) => {
       await teacherApi.updateEnrollment(requestId, 'rejected')
-      const [requests, courses] = await Promise.all([teacherApi.getRequests(), teacherApi.getCourses()])
-      setState((prev) => (prev.key === teacherKey ? { ...prev, data: { ...prev.data, requests, courses } } : prev))
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        const removed = prev.data.requests.find((item) => item.id === requestId)
+        const requests = prev.data.requests.filter((item) => item.id !== requestId)
+        const courses = removed
+          ? prev.data.courses.map((course) =>
+              course.id === removed.courseId
+                ? { ...course, pendingRequests: Math.max(0, (course.pendingRequests ?? 0) - 1) }
+                : course,
+            )
+          : prev.data.courses
+        return { ...prev, data: { ...prev.data, requests, courses } }
+      })
+      void Promise.all([teacherApi.getRequests(), teacherApi.getCourses()]).then(([requests, courses]) => {
+        setState((prev) => (prev.key === teacherKey ? { ...prev, data: { ...prev.data, requests, courses } } : prev))
+      })
     },
     [teacherKey],
   )
@@ -611,22 +641,39 @@ export default function TeacherDataProvider({ children }) {
   const reviewSubmission = useCallback(
     async (submissionId, payload) => {
       const updated = await teacherApi.reviewSubmission(submissionId, payload)
-      const [submissions, notificationsRes] = await Promise.all([
-        teacherApi.getSubmissions(),
-        teacherApi.getNotifications({ limit: 50 }),
-      ])
+      // Сразу патчим список из ответа — вкладки/счётчики/карточка без ожидания refetch.
       setState((prev) => {
         if (prev.key !== teacherKey) return prev
         return {
           ...prev,
           data: {
             ...prev.data,
-            submissions,
-            notifications: notificationsRes.items,
-            unreadNotifications: notificationsRes.unread,
+            submissions: prev.data.submissions.map((item) =>
+              item.id === updated.id ? { ...item, ...updated } : item,
+            ),
           },
         }
       })
+      // Фоном подтянуть уведомления и полный список на случай расхождений.
+      void Promise.all([
+        teacherApi.getSubmissions(),
+        teacherApi.getNotifications({ limit: 50 }),
+      ])
+        .then(([submissions, notificationsRes]) => {
+          setState((prev) => {
+            if (prev.key !== teacherKey) return prev
+            return {
+              ...prev,
+              data: {
+                ...prev.data,
+                submissions,
+                notifications: notificationsRes.items,
+                unreadNotifications: notificationsRes.unread,
+              },
+            }
+          })
+        })
+        .catch(() => {})
       return updated
     },
     [teacherKey],

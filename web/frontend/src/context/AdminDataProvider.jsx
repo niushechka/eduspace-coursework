@@ -109,6 +109,34 @@ export default function AdminDataProvider({ children }) {
     }
   }, [adminKey])
 
+  /** Патч пользователя в кэше админки из ответа PATCH (без полного reload). */
+  const updateUser = useCallback(
+    (updated) => {
+      if (!adminKey || !updated?.id) return
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        const users = patchById(prev.data.users, updated.id, updated)
+        const pendingTeachers = users.filter((item) => item.role === 'teacher' && item.status === 'pending').length
+        return { ...prev, data: { ...prev.data, users, pendingTeachers } }
+      })
+    },
+    [adminKey],
+  )
+
+  /** Удаление пользователя из кэша (отклонение заявки преподавателя). */
+  const removeUser = useCallback(
+    (id) => {
+      if (!adminKey || id == null) return
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        const users = prev.data.users.filter((item) => item.id !== id)
+        const pendingTeachers = users.filter((item) => item.role === 'teacher' && item.status === 'pending').length
+        return { ...prev, data: { ...prev.data, users, pendingTeachers } }
+      })
+    },
+    [adminKey],
+  )
+
   const reloadCategories = useCallback(async () => {
     if (!adminKey) return
     try {
@@ -208,20 +236,36 @@ export default function AdminDataProvider({ children }) {
     async (values) => {
       const created = await adminApi.createCategory(values)
       invalidateCatalogCache()
-      await reloadCategories()
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        const item = { ...created, coursesCount: created.coursesCount ?? 0 }
+        return { ...prev, data: { ...prev.data, categories: [...prev.data.categories, item] }, error: '' }
+      })
       return created
     },
-    [reloadCategories],
+    [adminKey],
   )
 
   const updateCategory = useCallback(
     async (id, values) => {
       const updated = await adminApi.updateCategory(id, values)
       invalidateCatalogCache()
-      await reloadCategories()
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            categories: prev.data.categories.map((item) =>
+              item.id === id ? { ...item, ...updated, coursesCount: updated.coursesCount ?? item.coursesCount } : item,
+            ),
+          },
+          error: '',
+        }
+      })
       return updated
     },
-    [reloadCategories],
+    [adminKey],
   )
 
   const deleteCategory = useCallback(
@@ -304,6 +348,8 @@ export default function AdminDataProvider({ children }) {
       error,
       reload,
       reloadPendingTeachers,
+      updateUser,
+      removeUser,
       reloadCategories,
       reloadCourses,
       readNotifications,
@@ -322,6 +368,8 @@ export default function AdminDataProvider({ children }) {
       error,
       reload,
       reloadPendingTeachers,
+      updateUser,
+      removeUser,
       reloadCategories,
       reloadCourses,
       readNotifications,

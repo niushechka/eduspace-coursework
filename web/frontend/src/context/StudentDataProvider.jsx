@@ -142,26 +142,46 @@ export default function StudentDataProvider({ children }) {
 
   const requestEnrollment = useCallback(
     async (courseId) => {
-      const enrollment = await studentApi.requestEnrollment(courseId)
-      await reload()
+      const id = Number(courseId)
+      const enrollment = await studentApi.requestEnrollment(id)
+      // Оптимистично отражаем заявку в каталоге, затем подтягиваем кабинет.
+      setState((prev) => {
+        if (prev.key !== studentKey) return prev
+        return {
+          ...prev,
+          data: {
+            ...prev.data,
+            enrollments: { ...prev.data.enrollments, [id]: enrollment },
+          },
+        }
+      })
+      void reload()
       return enrollment
     },
-    [reload],
+    [reload, studentKey],
   )
 
   const cancelEnrollment = useCallback(
     async (courseId) => {
-      const enrollment = await studentApi.cancelEnrollment(courseId)
-      await reload()
+      const id = Number(courseId)
+      const enrollment = await studentApi.cancelEnrollment(id)
+      setState((prev) => {
+        if (prev.key !== studentKey) return prev
+        const enrollments = { ...prev.data.enrollments }
+        if (enrollment) enrollments[id] = enrollment
+        else delete enrollments[id]
+        return { ...prev, data: { ...prev.data, enrollments } }
+      })
+      void reload()
       return enrollment
     },
-    [reload],
+    [reload, studentKey],
   )
 
   const markLessonDone = useCallback(
     async (lessonId) => {
       const res = await studentApi.markLessonDone(lessonId)
-      await reload()
+      void reload()
       return res
     },
     [reload],
@@ -170,7 +190,7 @@ export default function StudentDataProvider({ children }) {
   const unmarkLessonDone = useCallback(
     async (lessonId) => {
       const res = await studentApi.unmarkLessonDone(lessonId)
-      await reload()
+      void reload()
       return res
     },
     [reload],

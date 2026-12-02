@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/useAuth'
 import { validatePassword, validatePasswordConfirm, validateRequired } from '../utils/validation'
 import Button from './Button'
@@ -93,6 +93,23 @@ export default function ProfileCards({ caption }) {
   const [passSaved, setPassSaved] = useState(false)
   const [passSaving, setPassSaving] = useState(false)
 
+  // Если профиль обновили извне (например админ правил себя на UsersPage) — подтянуть поля без F5.
+  useEffect(() => {
+    if (editing || saving) return
+    const next = toValues(user)
+    setBaseline(next)
+    setValues(next)
+  }, [
+    user?.id,
+    user?.lastName,
+    user?.firstName,
+    user?.middleName,
+    user?.phone,
+    user?.about,
+    editing,
+    saving,
+  ])
+
   const changedFields = useMemo(() => getChangedFields(values, baseline), [values, baseline])
   const isDirty = changedFields.length > 0
   const changedLabels = changedFields.map((key) => FIELD_LABELS[key])
@@ -177,8 +194,18 @@ export default function ProfileCards({ caption }) {
       return
     }
 
-    setBaseline(payload)
-    setValues(payload)
+    // Предпочитаем тело ответа API: AuthProvider уже setUser, шапка обновляется сразу.
+    const synced = result.user
+      ? {
+          lastName: result.user.lastName ?? payload.lastName,
+          firstName: result.user.firstName ?? payload.firstName,
+          middleName: result.user.middleName ?? payload.middleName,
+          phone: result.user.phone ?? payload.phone,
+          about: result.user.about ?? payload.about,
+        }
+      : payload
+    setBaseline(synced)
+    setValues(synced)
     setErrors({})
     setConfirmOpen(false)
     setSaved(true)

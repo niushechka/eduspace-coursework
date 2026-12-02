@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AdminLayout from '../../components/AdminLayout'
 import Avatar from '../../components/Avatar'
@@ -85,6 +85,7 @@ function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, o
   const [errors, setErrors] = useState({})
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false)
+  const dirtyRef = useRef(false)
 
   const changedFields = useMemo(() => {
     const next = normalizeEditor(values)
@@ -92,8 +93,17 @@ function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, o
     return Object.keys(FIELD_LABELS).filter((key) => next[key] !== prev[key])
   }, [values, baseline])
   const isDirty = changedFields.length > 0
+  dirtyRef.current = isDirty
   const changedLabels = changedFields.map((key) => FIELD_LABELS[key])
   const displayName = [values.lastName, values.firstName, values.middleName].filter((part) => part.trim()).join(' ') || user.name
+
+  // После успешного PATCH selected обновляется — подтянуть шапку/поля, если форма не грязная.
+  useEffect(() => {
+    if (dirtyRef.current || saving) return
+    const next = toEditorValues(user)
+    setBaseline(next)
+    setValues(next)
+  }, [user, saving])
 
   const setValue = (name) => (event) => {
     setValues((prev) => ({ ...prev, [name]: event.target.value }))
@@ -357,7 +367,7 @@ const STATUS_MESSAGES = {
 
 export default function UsersPage() {
   const { user: me, refreshProfile } = useAuth()
-  const { pendingTeachers, reloadPendingTeachers } = useAdminData()
+  const { pendingTeachers, reloadPendingTeachers, updateUser, removeUser } = useAdminData()
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get('q') ?? ''
 
@@ -376,6 +386,16 @@ export default function UsersPage() {
   const [flash, setFlash] = useState(null)
 
   const say = (text, error = false) => setFlash({ text, error })
+
+  /** Сразу обновляет строку списка и выбранного пользователя из ответа API. */
+  const applyUserLocally = useCallback((updated) => {
+    setSelected((current) => (current?.id === updated.id ? updated : current))
+    setResult((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => (item.id === updated.id ? updated : item)),
+    }))
+    updateUser(updated)
+  }, [updateUser])
 
   const setQuery = (value) => {
     setSearchParams(value ? { q: value } : {}, { replace: true })
@@ -437,11 +457,11 @@ export default function UsersPage() {
     try {
       const data = await api.patch(`/api/admin/users/${target.id}`, patch)
       const updated = toAdminUser(data.user)
-      setSelected((current) => (current?.id === updated.id ? updated : current))
-      if (updated.id === me.id) await refreshProfile()
+      applyUserLocally(updated)
+      // Свою учётку — сразу в AuthProvider (шапка / профиль), чужую — только админ-UI.
+      if (Number(updated.id) === Number(me.id)) await refreshProfile()
       say(`Профиль обновлён: ${updated.name}.`)
-      reload()
-      reloadPendingTeachers()
+      if (patch.role !== undefined) void reloadPendingTeachers()
       return { ok: true, user: updated }
     } catch (error) {
       say(error.message, true)
@@ -461,10 +481,11 @@ export default function UsersPage() {
     try {
       const data = await api.patch(`/api/admin/users/${target.id}/status`, { status: nextStatus })
       const updated = toAdminUser(data.user)
-      setSelected((current) => (current?.id === updated.id ? updated : current))
+      applyUserLocally(updated)
       say(STATUS_MESSAGES[messageKey](target.name))
+      // Заявки / фильтры статуса — точечный refetch списка и счётчика.
       reload()
-      reloadPendingTeachers()
+      void reloadPendingTeachers()
     } catch (error) {
       say(error.message, true)
     } finally {
@@ -487,11 +508,19 @@ export default function UsersPage() {
     try {
       const data = await api.patch(`/api/admin/users/${target.id}/status`, { status: 'active' })
       const updated = toAdminUser(data.user)
-      setSelected((current) => (current?.id === updated.id ? updated : current))
+      applyUserLocally(updated)
+      // На вкладке заявок одобренный сразу исчезает из текущего списка.
+      if (tab === 'requests') {
+        setResult((prev) => ({
+          ...prev,
+          items: prev.items.filter((item) => item.id !== updated.id),
+          total: Math.max(0, prev.total - 1),
+        }))
+        setSelected((current) => (current?.id === updated.id ? null : current))
+      }
       say(STATUS_MESSAGES.approved(target.name))
       setApproveTarget(null)
-      reload()
-      reloadPendingTeachers()
+      void reloadPendingTeachers()
     } catch (error) {
       say(error.message, true)
     } finally {
@@ -515,10 +544,15 @@ export default function UsersPage() {
     try {
       await api.post(`/api/admin/users/${target.id}/reject-teacher`)
       setSelected((current) => (current?.id === target.id ? null : current))
+      setResult((prev) => ({
+        ...prev,
+        items: prev.items.filter((item) => item.id !== target.id),
+        total: Math.max(0, prev.total - 1),
+      }))
+      removeUser(target.id)
       say(STATUS_MESSAGES.rejected(target.name))
       setRejectTarget(null)
-      reload()
-      reloadPendingTeachers()
+      void reloadPendingTeachers()
     } catch (error) {
       say(error.message, true)
     } finally {
@@ -705,9 +739,9 @@ export default function UsersPage() {
           <SectionTitle>Редактирование</SectionTitle>
           {selected ? (
             <UserEditor
-              key={`${selected.id}-${selected.status}-${selected.email}-${selected.name}-${selected.role}`}
+              key={selected.id}
               user={selected}
-              isSelf={selected.id === me.id}
+              isSelf={Number(selected.id) === Number(me.id)}
               busy={busy}
               saving={saving}
               onSave={handleSaveProfile}

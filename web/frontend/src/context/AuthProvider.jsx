@@ -130,6 +130,25 @@ export default function AuthProvider({ children }) {
     setNotice('')
   }, [closeSession])
 
+
+  /**
+   * Мержит ответ API в текущую сессию без полной перезагрузки страницы.
+   * Поля вроде avatarUrl, которых нет в ответе (например admin PATCH без avatar), сохраняем.
+   */
+  const applyUser = useCallback((apiUser) => {
+    if (!apiUser) return null
+    setUser((prev) => {
+      const next = toSessionUser({
+        ...(prev ?? {}),
+        ...apiUser,
+        avatarUrl: apiUser.avatarUrl !== undefined ? apiUser.avatarUrl : (prev?.avatarUrl ?? null),
+        createdAt: apiUser.createdAt ?? prev?.createdAt,
+      })
+      return next
+    })
+    return true
+  }, [])
+
   /** Имя и отчество — через PATCH /api/auth/me; телефон и «О себе» пока только локально. */
   const updateProfile = useCallback(
     async (patch) => {
@@ -140,8 +159,9 @@ export default function AuthProvider({ children }) {
           middleName: patch.middleName,
         })
         saveProfileExtras(data.user.id, { phone: patch.phone, about: patch.about })
-        setUser(toSessionUser(data.user))
-        return { ok: true }
+        const profile = toSessionUser(data.user)
+        setUser(profile)
+        return { ok: true, user: profile }
       } catch (error) {
         return toFailure(error)
       }
@@ -153,8 +173,9 @@ export default function AuthProvider({ children }) {
   const refreshProfile = useCallback(async () => {
     try {
       const data = await api.get('/api/auth/me')
-      setUser(toSessionUser(data.user))
-      return { ok: true }
+      const profile = toSessionUser(data.user)
+      setUser(profile)
+      return { ok: true, user: profile }
     } catch (error) {
       return toFailure(error)
     }
@@ -204,12 +225,13 @@ export default function AuthProvider({ children }) {
       logout,
       updateProfile,
       refreshProfile,
+      applyUser,
       changePassword,
       uploadAvatar,
       removeAvatar,
       avatarUrl: user?.avatarUrl ?? null,
     }),
-    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, refreshProfile, changePassword, uploadAvatar, removeAvatar],
+    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, refreshProfile, applyUser, changePassword, uploadAvatar, removeAvatar],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
