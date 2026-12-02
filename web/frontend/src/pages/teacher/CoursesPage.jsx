@@ -62,8 +62,8 @@ export default function CoursesPage() {
                       {course.title}
                     </Link>
                     <span className="course-list__sub">
-                      {course.category} · {pluralize(counts.lessons, 'урок', 'урока', 'уроков')} ·{' '}
-                      {pluralize(counts.tests, 'тест', 'теста', 'тестов')} ·{' '}
+                      {course.category} — {pluralize(counts.lessons, 'урок', 'урока', 'уроков')} —{' '}
+                      {pluralize(counts.tests, 'тест', 'теста', 'тестов')} —{' '}
                       {pluralize(counts.homework, 'задание', 'задания', 'заданий')}
                     </span>
                   </div>

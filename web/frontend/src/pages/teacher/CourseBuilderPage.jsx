@@ -184,7 +184,7 @@ export default function CourseBuilderPage() {
       </div>
       <PageHeader
         title={course.title}
-        sub={`${pluralize(counts.lessons, 'урок', 'урока', 'уроков')} · ${pluralize(counts.tests, 'тест', 'теста', 'тестов')} · ${pluralize(counts.homework, 'домашнее задание', 'домашних задания', 'домашних заданий')} · ${pluralize(students, 'студент', 'студента', 'студентов')}`}
+        sub={`${pluralize(counts.lessons, 'урок', 'урока', 'уроков')} — ${pluralize(counts.tests, 'тест', 'теста', 'тестов')} — ${pluralize(counts.homework, 'домашнее задание', 'домашних задания', 'домашних заданий')} — ${pluralize(students, 'студент', 'студента', 'студентов')}`}
         right={
           <>
             <Tag tone={status.tone}>{status.label}</Tag>

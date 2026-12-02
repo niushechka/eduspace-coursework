@@ -256,7 +256,7 @@ export default function LessonPage() {
           ) : (
             <Fragment key={requestKey}>
               <Eyebrow>
-                {lesson.moduleTitle} · {lesson.minutes} минут
+                {lesson.moduleTitle} — {lesson.minutes} минут
               </Eyebrow>
               <h1 className="lesson__title">{lesson.title}</h1>
 

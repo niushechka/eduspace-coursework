@@ -70,7 +70,7 @@ export function teacherSources(data) {
     people: [...seen].map(([studentId, info]) => ({
       id: String(studentId),
       title: info.name,
-      hint: `Студент · ${info.titles.join(', ')}`,
+      hint: `Студент — ${info.titles.join(', ')}`,
       keywords: `студент ${info.email ?? ''}`,
       to: `/teacher/students/${studentId}`,
     })),
@@ -109,7 +109,7 @@ export function adminSources({ users = [], categories = [], courses = [] }) {
     people: users.map((user) => ({
       id: String(user.id),
       title: user.name,
-      hint: `${roleLabel[user.role] ?? 'Пользователь'} · ${user.email}`,
+      hint: `${roleLabel[user.role] ?? 'Пользователь'} — ${user.email}`,
       keywords: `${user.email} пользователь`,
       to: byQuery('/admin/users', user.name),
     })),

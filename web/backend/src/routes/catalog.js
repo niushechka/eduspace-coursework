@@ -84,7 +84,7 @@ export function createCatalogRouter({ prisma, authenticate }) {
     res.json({
       items: teachers.map((t) => {
         const subjects = [...new Set(t.taughtCourses.map((c) => c.category.name))]
-        const title = subjects.length ? `Преподаватель · ${subjects.join(', ')}` : 'Преподаватель'
+        const title = subjects.length ? `Преподаватель — ${subjects.join(', ')}` : 'Преподаватель'
         const bio = subjects.length
           ? `Ведёт открытые курсы в направлениях: ${subjects.join(', ')}.`
           : 'Автор курсов на платформе EduSpace.'

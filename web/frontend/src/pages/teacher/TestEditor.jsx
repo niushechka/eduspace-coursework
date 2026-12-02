@@ -244,7 +244,7 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
                     />
                     <div className="question__options" role="group" aria-label="Варианты ответа">
                       <div className="question__options-hint">
-                        Отметьте {q.kind === 'single' ? 'верный вариант' : 'все верные варианты'} ·{' '}
+                        Отметьте {q.kind === 'single' ? 'верный вариант' : 'все верные варианты'} —{' '}
                         {correctCount ? `отмечено: ${correctCount}` : 'ничего не отмечено'}
                       </div>
                       {q.options.map((opt, optIndex) => (

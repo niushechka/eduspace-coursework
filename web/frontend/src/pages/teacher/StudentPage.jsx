@@ -93,7 +93,7 @@ function AttemptBreakdown({ test, attempt }) {
       <h4 className="breakdown__title">Попытка {attempt.n}: разбор по вопросам</h4>
       <p className="breakdown__sum">
         Верно {attempt.correct} из {attempt.total}
-        {wrong > 0 ? ` · неверно ${wrong}` : ' · без ошибок'} · на тест ушло {formatSpent(attempt.durationSec)}
+        {wrong > 0 ? ` — неверно ${wrong}` : ' — без ошибок'} — на тест ушло {formatSpent(attempt.durationSec)}
       </p>
       <ol className="qlist">
         {test.questions.map((question, index) => {
@@ -106,7 +106,7 @@ function AttemptBreakdown({ test, attempt }) {
                 <span className="q__num">{index + 1}</span>
                 <p className="q__text">
                   {question.text}
-                  {question.kind === 'multiple' && <span className="q__kind"> · несколько верных ответов</span>}
+                  {question.kind === 'multiple' && <span className="q__kind"> — несколько верных ответов</span>}
                 </p>
                 <span className="q__meta">
                   <span className={answer?.correct ? 'q__verdict q__verdict--ok' : 'q__verdict q__verdict--bad'}>
@@ -147,7 +147,7 @@ function ViolationTimeline({ attempt }) {
   return (
     <div className="viol">
       <h4 className="viol__title">
-        {attempt.invalid ? INVALID_STATUS : 'Предупреждения во время попытки'} · {formatDateTime(attempt.startedAt)}
+        {attempt.invalid ? INVALID_STATUS : 'Предупреждения во время попытки'} — {formatDateTime(attempt.startedAt)}
       </h4>
       <p className="viol__sum">
         {attempt.invalid
@@ -165,8 +165,8 @@ function ViolationTimeline({ attempt }) {
             <span className="viol__type">{violationLabel(event.type)}</span>
             <span className="viol__meta">
               {isInvalidating(event.type) ? 'нарушение' : 'предупреждение'}
-              {Number.isInteger(event.atQuestionIndex) && ` · вопрос ${event.atQuestionIndex + 1}`}
-              {event.durationAwayMs !== null && event.durationAwayMs !== undefined && ` · вне страницы ${formatAway(event.durationAwayMs)}`}
+              {Number.isInteger(event.atQuestionIndex) && ` — вопрос ${event.atQuestionIndex + 1}`}
+              {event.durationAwayMs !== null && event.durationAwayMs !== undefined && ` — вне страницы ${formatAway(event.durationAwayMs)}`}
             </span>
           </li>
         ))}
@@ -205,14 +205,14 @@ function TestCard({ test, open, onToggle, pickedN, onPick }) {
           <span className="stest__name">
             {test.title}
             <span className="stest__sub">
-              {pluralize(total, 'вопрос', 'вопроса', 'вопросов')} · проходной балл {passCount} из {total} ({passPercent}%)
+              {pluralize(total, 'вопрос', 'вопроса', 'вопросов')} — проходной балл {passCount} из {total} ({passPercent}%)
             </span>
           </span>
           <span className="stest__result">
             {best ? (
               <>
                 <span className="stest__best">
-                  {best.correct} из {best.total} · {best.score}%
+                  {best.correct} из {best.total} — {best.score}%
                 </span>
                 <Tag tone={best.passed ? 'blue' : 'truffle'}>{best.passed ? 'Зачтено' : 'Не зачтено'}</Tag>
                 <span className="stest__count">{pluralize(attempts.length, 'попытка', 'попытки', 'попыток')}</span>
@@ -258,7 +258,7 @@ function TestCard({ test, open, onToggle, pickedN, onPick }) {
                           <td>{formatDateTime(attempt.finishedAt ?? attempt.startedAt)}</td>
                           <td>{formatSpent(attempt.durationSec)}</td>
                           <td className="atable__score">
-                            {attempt.correct} из {attempt.total} · {attempt.score ?? 0}%
+                            {attempt.correct} из {attempt.total} — {attempt.score ?? 0}%
                           </td>
                           <td>
                             <Tag tone={attempt.invalid ? 'truffle' : attempt.passed ? 'blue' : 'truffle'}>
@@ -358,7 +358,7 @@ export default function StudentPage() {
   const gradedCount = Object.keys(grades).length
   const avgHint = status === 'low' ? `Отстаёт — средний балл ниже ${LAGGING_AVG}` : status === 'top' ? `Отличник — средний балл от ${EXCELLENT_AVG}` : ''
   const avgTitle =
-    avg === null ? undefined : [avgHint, `По ${gradedCount} ${plural(gradedCount, 'работе', 'работам', 'работам')}`].filter(Boolean).join(' · ')
+    avg === null ? undefined : [avgHint, `По ${gradedCount} ${plural(gradedCount, 'работе', 'работам', 'работам')}`].filter(Boolean).join(' — ')
 
   const hwRows = homeworks.map((hw) => {
     const subs = hw.submissions ?? []

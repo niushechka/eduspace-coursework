@@ -5,7 +5,7 @@ import Select from '../../components/Select'
 import { validateCourseInfo } from '../../utils/teacher'
 import './CourseInfoForm.css'
 
-/** Форма «название · категория · описание» для создания и редактирования курса. */
+/** Форма «название — категория — описание» для создания и редактирования курса. */
 export default function CourseInfoForm({ initial, categories = [], submitLabel, onSubmit, onCancel, readOnly = false }) {
   const defaultCategoryId =
     initial.categoryId ??

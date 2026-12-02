@@ -24,7 +24,7 @@ export default function CourseCard({ course, footer, titleTo }) {
         </h3>
         <div className="course-card__teacher">{course.teacher}</div>
         <div className="course-card__meta">
-          {pluralize(course.lessons, 'урок', 'урока', 'уроков')} · {course.hours} ч · {course.level}
+          {pluralize(course.lessons, 'урок', 'урока', 'уроков')} — {course.hours} ч — {course.level}
         </div>
         {footer && <div className="course-card__footer">{footer}</div>}
       </div>

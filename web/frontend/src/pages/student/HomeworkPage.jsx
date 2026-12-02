@@ -279,7 +279,7 @@ function HomeworkScreen({ courseId, hwId, execute }) {
             ) : (
               <>
                 <Eyebrow>
-                  {homework.moduleTitle ?? treeItem?.moduleTitle ?? 'Модуль'} · Домашнее задание
+                  {homework.moduleTitle ?? treeItem?.moduleTitle ?? 'Модуль'} — Домашнее задание
                 </Eyebrow>
                 <h1 className="lesson__title">{homework.title}</h1>
 
@@ -513,7 +513,7 @@ function HomeworkScreen({ courseId, hwId, execute }) {
                       {files.map((file) => (
                         <li key={file.name}>
                           <Tag>
-                            {file.name} · {formatSize(file.size)}
+                            {file.name} — {formatSize(file.size)}
                           </Tag>
                           <button
                             type="button"
@@ -572,7 +572,7 @@ function HomeworkScreen({ courseId, hwId, execute }) {
                         <Tag tone={attemptMeta.tone}>{attemptMeta.label}</Tag>
                       </div>
                       <div className="timeline__date">
-                        {formatDateTime(attempt.sentAt)} · оценка{' '}
+                        {formatDateTime(attempt.sentAt)} — оценка{' '}
                         <span className="timeline__grade">
                           {attempt.grade !== null && attempt.grade !== undefined
                             ? `${attempt.grade} / ${homework.max}`

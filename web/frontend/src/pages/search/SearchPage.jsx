@@ -53,7 +53,7 @@ function ResultRow({ item, query, onAction }) {
           <HighlightedText text={item.title} query={query} />
         </span>
         {item.hint && <span className="search-result__hint">{item.hint}</span>}
-        {item.meta?.length > 0 && <span className="search-result__meta">{item.meta.join(' · ')}</span>}
+        {item.meta?.length > 0 && <span className="search-result__meta">{item.meta.join(' — ')}</span>}
       </span>
     </>
   )
@@ -105,8 +105,8 @@ function SearchContent() {
 
   const view = q ? found : sections
   const tabs = [
-    { key: 'all', label: `Все · ${view.total}` },
-    ...view.groups.map((group) => ({ key: group.id, label: `${group.label} · ${group.options.length}` })),
+    { key: 'all', label: `Все — ${view.total}` },
+    ...view.groups.map((group) => ({ key: group.id, label: `${group.label} — ${group.options.length}` })),
   ]
   const type = tabs.some((tab) => tab.key === typeParam) ? typeParam : 'all'
   const options = view.groups

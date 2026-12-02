@@ -25,7 +25,7 @@ export default function Certificate({ cert, printable = false, showScore = false
             <Eyebrow>№ {cert.number}</Eyebrow>
             {showScore && (
               <div className="certificate__meta">
-                {cert.date} · итоговый балл {cert.score}
+                {cert.date} — итоговый балл {cert.score}
               </div>
             )}
           </div>

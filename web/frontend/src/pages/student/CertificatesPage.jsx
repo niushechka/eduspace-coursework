@@ -100,7 +100,7 @@ export default function CertificatesPage() {
                 <div className="certs__info">
                   <div className="certs__title">{cert.courseTitle}</div>
                   <div className="certs__sub">
-                    № {cert.number} · выдан {cert.date}
+                    № {cert.number} — выдан {cert.date}
                   </div>
                 </div>
                 <div className="certs__actions">

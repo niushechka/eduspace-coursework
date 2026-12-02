@@ -210,7 +210,7 @@ export default function ProfileCards({ caption }) {
               value={values.about}
               onChange={setValue('about')}
               error={errors.about}
-              hint={`${values.about.length} / ${ABOUT_LIMIT} · ${LOCAL_NOTE}`}
+              hint={`${values.about.length} / ${ABOUT_LIMIT} — ${LOCAL_NOTE}`}
             />
             {errors.form && (
               <p className="pcards__error" role="alert">

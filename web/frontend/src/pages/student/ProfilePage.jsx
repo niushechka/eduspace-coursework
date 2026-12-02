@@ -13,7 +13,7 @@ export default function ProfilePage() {
 
       <div className="profile">
         <div className="profile__col">
-          <ProfileCards caption={`Студент · ${user.since}`} />
+          <ProfileCards caption={`Студент — ${user.since}`} />
         </div>
       </div>
     </StudentLayout>

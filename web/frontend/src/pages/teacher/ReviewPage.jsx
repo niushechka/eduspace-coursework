@@ -162,9 +162,9 @@ export default function ReviewPage() {
   const selected = list.find((item) => item.id === activeSelectedId) ?? list[0] ?? null
 
   const tabItems = [
-    { key: 'review', label: `На проверке · ${counts.review}` },
-    { key: 'rework', label: `На доработке · ${counts.rework}` },
-    { key: 'accepted', label: `Принятые · ${counts.accepted}` },
+    { key: 'review', label: `На проверке — ${counts.review}` },
+    { key: 'rework', label: `На доработке — ${counts.rework}` },
+    { key: 'accepted', label: `Принятые — ${counts.accepted}` },
   ]
 
   const courseOptions = [
@@ -286,7 +286,7 @@ export default function ReviewPage() {
                       <span className="queue__when">{formatDateTime(item.sentAt)}</span>
                     </span>
                     <span className="queue__sub">
-                      {item.homeworkTitle} · {item.courseTitle} · Попытка {item.n}
+                      {item.homeworkTitle} — {item.courseTitle} — Попытка {item.n}
                     </span>
                   </button>
                 </li>
@@ -307,18 +307,18 @@ export default function ReviewPage() {
                     </div>
                     <div className="work__sub">
                       {selected.studentEmail}
-                      {member ? ` · прогресс по курсу ${member.progress}%` : ''}
+                      {member ? ` — прогресс по курсу ${member.progress}%` : ''}
                     </div>
                   </div>
                 </div>
                 <Tag tone={selected.onTime ? 'flame' : 'truffle'}>
-                  Попытка {selected.n} · {selected.onTime ? 'в срок' : 'после срока'}
+                  Попытка {selected.n} — {selected.onTime ? 'в срок' : 'после срока'}
                 </Tag>
               </div>
               <h2 className="work__title">{selected.homeworkTitle}</h2>
               <div className="work__meta">
                 {selected.courseTitle}
-                {detail?.item ? ` · ${detail.item.moduleTitle}` : ''} · сдано {formatDateTime(selected.sentAt)}
+                {detail?.item ? ` — ${detail.item.moduleTitle}` : ''} — сдано {formatDateTime(selected.sentAt)}
                 {detail?.item?.due ? `, срок — ${formatDue(detail.item.due)}` : ''}
               </div>
               {(selected.files?.length ?? 0) > 0 && (
@@ -329,7 +329,7 @@ export default function ReviewPage() {
                     return (
                       <span key={file.id} className="work__file-row">
                         <Tag>
-                          {file.name} · {formatSize(file.size)}
+                          {file.name} — {formatSize(file.size)}
                         </Tag>
                         {isText ? (
                           <Button
@@ -392,7 +392,7 @@ export default function ReviewPage() {
               <ul className="history" aria-label="Предыдущие попытки">
                 {selected.previous.map((attempt) => (
                   <li key={attempt.n}>
-                    Попытка {attempt.n} · {formatDateTime(attempt.date)} ·{' '}
+                    Попытка {attempt.n} — {formatDateTime(attempt.date)} —{' '}
                     <span className="history__status">
                       {submissionStatusMeta[attempt.status]?.label ?? attempt.status}
                       {attempt.grade !== null && attempt.grade !== undefined ? `, ${attempt.grade}/${max}` : ''}

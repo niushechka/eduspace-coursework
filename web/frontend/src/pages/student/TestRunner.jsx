@@ -298,7 +298,7 @@ export default function TestRunner({
           ) : (
             <>
               <Eyebrow>
-                Вопрос {index + 1} из {questions.length} · {isMultiple ? 'несколько вариантов' : 'один вариант'}
+                Вопрос {index + 1} из {questions.length} — {isMultiple ? 'несколько вариантов' : 'один вариант'}
               </Eyebrow>
               <h2 className="runner__question">{question.text}</h2>
 

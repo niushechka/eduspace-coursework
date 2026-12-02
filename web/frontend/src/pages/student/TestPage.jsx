@@ -274,8 +274,8 @@ function TestScreen({ courseId, testId, execute }) {
             ) : (
               <>
                 <Eyebrow>
-                  {treeItem?.moduleTitle ?? test.moduleTitle ?? 'Модуль'} · Тест
-                  {passed ? ' · зачтён' : ''}
+                  {treeItem?.moduleTitle ?? test.moduleTitle ?? 'Модуль'} — Тест
+                  {passed ? ' — зачтён' : ''}
                 </Eyebrow>
                 <h1 className="lesson__title">{test.title}</h1>
 
@@ -445,9 +445,9 @@ function TestScreen({ courseId, testId, execute }) {
           <span className={invalid ? 'done__state done__state--bad' : 'done__state'}>
             {invalid ? 'Не засчитан' : 'Сдано'}
           </span>
-          {' · '}
+          {' — '}
           {formatDateTime(attempt.finishedAt)}
-          {last ? ' · последняя попытка' : ''}
+          {last ? ' — последняя попытка' : ''}
         </p>
         <p className="done__sum">
           {invalid
@@ -530,7 +530,7 @@ function TestScreen({ courseId, testId, execute }) {
         {breadcrumb}
         <PageHeader
           title={`Результат: ${test.title.charAt(0).toLowerCase()}${test.title.slice(1)}`}
-          sub={`${course.title} · попытка ${attempt.n} из ${resMax} · завершена ${formatDateTime(attempt.finishedAt)}`}
+          sub={`${course.title} — попытка ${attempt.n} из ${resMax} — завершена ${formatDateTime(attempt.finishedAt)}`}
           right={
             resLeft > 0 && !passed && !attempt.passed ? (
               <Button kind="secondary" onClick={() => setRulesOpen(true)}>

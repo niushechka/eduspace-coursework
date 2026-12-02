@@ -53,8 +53,8 @@ function CourseStructure({ course, busy, onBlockLesson, onUnblockLesson }) {
             <h3 className="crs__module-title">{module.title}</h3>
             <span className="crs__module-meta">
               {pluralize((module.lessons ?? []).length, 'урок', 'урока', 'уроков')}
-              {module.tests > 0 && ` · ${pluralize(module.tests, 'тест', 'теста', 'тестов')}`}
-              {module.homework > 0 && ` · ${pluralize(module.homework, 'ДЗ', 'ДЗ', 'ДЗ')}`}
+              {module.tests > 0 && ` — ${pluralize(module.tests, 'тест', 'теста', 'тестов')}`}
+              {module.homework > 0 && ` — ${pluralize(module.homework, 'ДЗ', 'ДЗ', 'ДЗ')}`}
             </span>
           </header>
           <ul className="crs__lessons">

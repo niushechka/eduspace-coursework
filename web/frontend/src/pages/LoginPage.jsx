@@ -129,7 +129,7 @@ export default function LoginPage() {
             >
               заполнить данные студента
             </button>
-            {' · '}
+            {' — '}
             <button
               type="button"
               className="auth-form__link auth-form__link--soft"
@@ -137,7 +137,7 @@ export default function LoginPage() {
             >
               преподавателя
             </button>
-            {' · '}
+            {' — '}
             <button
               type="button"
               className="auth-form__link auth-form__link--soft"
@@ -146,7 +146,7 @@ export default function LoginPage() {
               администратора
             </button>
             <div className="auth-form__demo-data">
-              {DEMO_EMAIL} · {TEACHER_EMAIL} · {ADMIN_EMAIL} · пароль {DEMO_PASSWORD}
+              {DEMO_EMAIL} — {TEACHER_EMAIL} — {ADMIN_EMAIL} — пароль {DEMO_PASSWORD}
             </div>
           </div>
 

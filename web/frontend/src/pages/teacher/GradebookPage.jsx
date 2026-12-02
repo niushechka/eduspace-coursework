@@ -150,15 +150,15 @@ export default function GradebookPage() {
   })
 
   const stats = [
-    { value: courseAvg === null ? '—' : formatScore(courseAvg), label: 'средний балл по курсу (из 10) · по выполненным работам' },
-    { value: progressAvg === null ? '—' : `${Math.round(progressAvg)}%`, label: 'средний прогресс · пройдено материалов курса' },
+    { value: courseAvg === null ? '—' : formatScore(courseAvg), label: 'средний балл по курсу (из 10) — по выполненным работам' },
+    { value: progressAvg === null ? '—' : `${Math.round(progressAvg)}%`, label: 'средний прогресс — пройдено материалов курса' },
     {
       value: testsTotal ? `${Math.round((testsTaken / testsTotal) * 100)}%` : '—',
-      label: `прохождение тестов · выполнено ${testsTaken} из ${testsTotal}`,
+      label: `прохождение тестов — выполнено ${testsTaken} из ${testsTotal}`,
     },
     {
       value: String(lagging),
-      label: `${plural(lagging, 'студент отстаёт', 'студента отстают', 'студентов отстают')} · средний ниже ${formatScore(LAGGING_AVG)}`,
+      label: `${plural(lagging, 'студент отстаёт', 'студента отстают', 'студентов отстают')} — средний ниже ${formatScore(LAGGING_AVG)}`,
       alert: true,
     },
   ]
@@ -363,7 +363,7 @@ export default function GradebookPage() {
                       </li>
                       <li className="gb__caption">Всего {testsTotal} {plural(testsTotal, 'прохождение', 'прохождения', 'прохождений')} (студент × тест): {rows.length}{' '}
                         {plural(rows.length, 'студент', 'студента', 'студентов')} × {testsCount}{' '}
-                        {plural(testsCount, 'тест', 'теста', 'тестов')} · порог — проходной балл каждого теста
+                        {plural(testsCount, 'тест', 'теста', 'тестов')} — порог — проходной балл каждого теста
                       </li>
                     </ul>
                   </div>

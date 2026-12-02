@@ -240,7 +240,7 @@ export default function CatalogPage({ tab = 'catalog' }) {
   const tabs = user
     ? [
         { key: 'catalog', label: 'Каталог', to: '/catalog' },
-        { key: 'my', label: `Мои курсы · ${myCourses.length}`, to: '/my-courses' },
+        { key: 'my', label: `Мои курсы — ${myCourses.length}`, to: '/my-courses' },
       ]
     : null
 
@@ -396,7 +396,7 @@ export default function CatalogPage({ tab = 'catalog' }) {
               <legend className="filters__legend">
                 <span className="filters__head">
                   <Eyebrow>
-                    Уровень{selectedLevels.length > 0 ? ` · ${selectedLevels.length}` : ''}
+                    Уровень{selectedLevels.length > 0 ? ` — ${selectedLevels.length}` : ''}
                   </Eyebrow>
                   {selectedLevels.length > 0 && (
                     <button type="button" className="filters__reset" onClick={clearLevels}>
@@ -421,7 +421,7 @@ export default function CatalogPage({ tab = 'catalog' }) {
               <legend className="filters__legend">
                 <span className="filters__head">
                   <Eyebrow>
-                    Длительность{selectedDurations.length > 0 ? ` · ${selectedDurations.length}` : ''}
+                    Длительность{selectedDurations.length > 0 ? ` — ${selectedDurations.length}` : ''}
                   </Eyebrow>
                   {selectedDurations.length > 0 && (
                     <button type="button" className="filters__reset" onClick={clearDurations}>

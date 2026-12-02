@@ -24,7 +24,7 @@ export default function LandingPage() {
         {/* Hero */}
         <section className="landing__hero">
           <div>
-            <Eyebrow>240 курсов · 86 преподавателей</Eyebrow>
+            <Eyebrow>240 курсов — 86 преподавателей</Eyebrow>
             <h1 className="landing__title">
               Учитесь по программе,
               <br />а не урывками

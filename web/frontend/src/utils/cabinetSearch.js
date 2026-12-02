@@ -97,7 +97,7 @@ export function buildIndex(role, sources = {}) {
   }
 
   for (const course of sources.courses ?? []) {
-    const hint = ['Курс', course.category, course.teacher].filter(Boolean).join(' · ')
+    const hint = ['Курс', course.category, course.teacher].filter(Boolean).join(' — ')
     index.push(
       entry('courses', course.id, course.title, hint, `курс ${course.category ?? ''} ${course.teacher ?? ''}`, {
         to: course.to,
@@ -117,7 +117,7 @@ export function buildIndex(role, sources = {}) {
   const typeLabel = { lesson: 'Урок', test: 'Тест', homework: 'Домашнее задание' }
   for (const item of sources.items ?? []) {
     index.push(
-      entry('items', item.id, item.title, `${typeLabel[item.type] ?? 'Материал'} · ${item.course}`, '', {
+      entry('items', item.id, item.title, `${typeLabel[item.type] ?? 'Материал'} — ${item.course}`, '', {
         to: item.to,
       }),
     )

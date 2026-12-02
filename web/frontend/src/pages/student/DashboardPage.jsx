@@ -16,7 +16,7 @@ import { formatDeadlineShort, itemPath } from '../../utils/learning'
 import './DashboardPage.css'
 
 function stepLabel(entry) {
-  if (entry.enrollment?.status === 'completed') return 'Курс завершён · сертификат готов'
+  if (entry.enrollment?.status === 'completed') return 'Курс завершён — сертификат готов'
   const total = entry.progress?.total ?? 0
   if (entry.current) return entry.current.title
   return `Уроков: ${total}`
