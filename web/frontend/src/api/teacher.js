@@ -239,3 +239,7 @@ export async function getNotifications(params = {}) {
 export async function readAllNotifications() {
   return api.post('/api/notifications/read-all', {})
 }
+
+export async function readNotification(id) {
+  return api.post(`/api/notifications/${id}/read`, {})
+}

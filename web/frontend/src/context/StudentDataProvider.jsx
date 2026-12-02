@@ -196,6 +196,29 @@ export default function StudentDataProvider({ children }) {
     }
   }, [studentKey])
 
+  const readNotification = useCallback(
+    async (id) => {
+      if (!studentKey || id == null) return
+      setState((prev) => {
+        if (prev.key !== studentKey) return prev
+        const notifications = prev.data.notifications.map((item) =>
+          item.id === id ? { ...item, read: true } : item,
+        )
+        const unreadNotifications = notifications.filter((item) => !item.read).length
+        return {
+          ...prev,
+          data: { ...prev.data, notifications, unreadNotifications },
+        }
+      })
+      try {
+        await studentApi.readNotification(id)
+      } catch {
+        // если запрос не удался, следующее обновление подтянет серверное состояние
+      }
+    },
+    [studentKey],
+  )
+
   const value = useMemo(
     () => ({
       data,
@@ -208,6 +231,7 @@ export default function StudentDataProvider({ children }) {
       markLessonDone,
       unmarkLessonDone,
       readNotifications,
+      readNotification,
     }),
     [
       data,
@@ -220,6 +244,7 @@ export default function StudentDataProvider({ children }) {
       markLessonDone,
       unmarkLessonDone,
       readNotifications,
+      readNotification,
     ],
   )
 

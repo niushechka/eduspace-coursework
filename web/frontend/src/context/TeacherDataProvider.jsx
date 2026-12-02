@@ -628,6 +628,29 @@ export default function TeacherDataProvider({ children }) {
     }
   }, [teacherKey])
 
+  const readNotification = useCallback(
+    async (id) => {
+      if (!teacherKey || id == null) return
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        const notifications = prev.data.notifications.map((item) =>
+          item.id === id ? { ...item, read: true } : item,
+        )
+        const unreadNotifications = notifications.filter((item) => !item.read).length
+        return {
+          ...prev,
+          data: { ...prev.data, notifications, unreadNotifications },
+        }
+      })
+      try {
+        await teacherApi.readNotification(id)
+      } catch {
+        // игнорируем сетевую ошибку отметки прочтения
+      }
+    },
+    [teacherKey],
+  )
+
   const value = useMemo(
     () => ({
       data,
@@ -657,6 +680,7 @@ export default function TeacherDataProvider({ children }) {
       restoreStudent,
       reviewSubmission,
       readNotifications,
+      readNotification,
     }),
     [
       data,
@@ -686,6 +710,7 @@ export default function TeacherDataProvider({ children }) {
       restoreStudent,
       reviewSubmission,
       readNotifications,
+      readNotification,
     ],
   )
 

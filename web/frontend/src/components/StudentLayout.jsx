@@ -13,7 +13,7 @@ const isHwSubmit = (pathname) => /^\/courses\/[^/]+\/homework\/[^/]+\/submit\/?$
 /** Кабинет студента: общий каркас с меню роли «Студент». */
 export default function StudentLayout({ bare = false, children }) {
   const { user, logout, avatarUrl } = useAuth()
-  const { data, readNotifications } = useStudentData()
+  const { data, readNotifications, readNotification } = useStudentData()
   const navigate = useNavigate()
   const searchIndex = useStudentSearchIndex()
 
@@ -58,7 +58,11 @@ export default function StudentLayout({ bare = false, children }) {
       }}
       onLogout={handleLogout}
       extraUserLinks={[{ label: 'Сертификаты', to: '/profile/certificates' }]}
-      notifications={{ items: data.notifications, onReadAll: readNotifications }}
+      notifications={{
+        items: data.notifications,
+        onReadAll: readNotifications,
+        onReadOne: readNotification,
+      }}
       search={{ placeholder: 'Поиск по кабинету', index: searchIndex }}
     >
       {children}

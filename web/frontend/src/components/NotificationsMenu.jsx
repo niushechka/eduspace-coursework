@@ -2,11 +2,17 @@ import { useEffect, useId, useRef, useState } from 'react'
 import './NotificationsMenu.css'
 
 /** Кнопка «Уведомления» со счётчиком и выпадающим списком. */
-export default function NotificationsMenu({ items, onReadAll }) {
+export default function NotificationsMenu({ items, onReadAll, onReadOne }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
   const panelId = useId()
   const unread = items.filter((item) => !item.read).length
+
+  const handleReadOne = (event, id) => {
+    event.preventDefault()
+    event.stopPropagation()
+    onReadOne?.(id)
+  }
 
   useEffect(() => {
     if (!open) return undefined
@@ -77,7 +83,18 @@ export default function NotificationsMenu({ items, onReadAll }) {
                   className={item.read ? 'notifications__item' : 'notifications__item is-unread'}
                 >
                   <span>{item.text}</span>
-                  <span className="notifications__when">{item.when}</span>
+                  <div className="notifications__meta">
+                    <span className="notifications__when">{item.when}</span>
+                    {!item.read && onReadOne && (
+                      <button
+                        type="button"
+                        className="notifications__mark"
+                        onClick={(event) => handleReadOne(event, item.id)}
+                      >
+                        Отметить как прочитанное
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>

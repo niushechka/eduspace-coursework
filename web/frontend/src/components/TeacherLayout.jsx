@@ -11,7 +11,7 @@ const startsWithAny = (pathname, prefixes) =>
 /** Кабинет преподавателя: общий каркас с меню роли «Преподаватель». */
 export default function TeacherLayout({ children }) {
   const { user, logout, avatarUrl } = useAuth()
-  const { data, readNotifications } = useTeacherData()
+  const { data, readNotifications, readNotification } = useTeacherData()
   const navigate = useNavigate()
   const searchIndex = useTeacherSearchIndex()
 
@@ -47,7 +47,11 @@ export default function TeacherLayout({ children }) {
         avatarUrl,
       }}
       onLogout={handleLogout}
-      notifications={{ items: data.notifications, onReadAll: readNotifications }}
+      notifications={{
+        items: data.notifications,
+        onReadAll: readNotifications,
+        onReadOne: readNotification,
+      }}
       search={{ placeholder: 'Поиск по кабинету', index: searchIndex }}
     >
       {children}

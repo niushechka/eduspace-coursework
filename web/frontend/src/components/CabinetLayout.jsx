@@ -17,7 +17,7 @@ import './CabinetLayout.css'
  * extraUserLinks: [{ label, to }] — пункты выпадающего меню пользователя после «Профиля»
  * bare: только шапка и навигация; содержимое на всю ширину, без обёртки <main> и подвала
  *   (страница сама отвечает за них, например плеер урока)
- * notifications: { items, onReadAll } — необязательно
+ * notifications: { items, onReadAll, onReadOne? } — необязательно
  * search: { placeholder, index } — необязательно; index — из buildIndex() (utils/cabinetSearch),
  *   раздаётся потомкам через CabinetSearchContext (страница /search); по Enter — переход на /search?q=...
  */
@@ -50,7 +50,11 @@ export default function CabinetLayout({
 
             <div className="cabinet__right">
               {notifications && (
-                <NotificationsMenu items={notifications.items} onReadAll={notifications.onReadAll} />
+                <NotificationsMenu
+                  items={notifications.items}
+                  onReadAll={notifications.onReadAll}
+                  onReadOne={notifications.onReadOne}
+                />
               )}
               <UserMenu
                 user={user}
