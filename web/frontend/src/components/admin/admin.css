@@ -38,16 +38,16 @@
   padding: 10px 14px;
   font-size: 15px;
   font-weight: 600;
-  color: var(--blue);
-  background: var(--blue-soft);
-  border-left: 3px solid var(--blue);
+  color: var(--abyss);
+  background: var(--paper);
+  border-left: 3px solid var(--flame);
   border-radius: var(--radius-block);
 }
 
 .admin-flash--error {
-  color: var(--truffle);
-  background: var(--truffle-soft);
-  border-left-color: var(--truffle);
+  color: var(--abyss);
+  background: var(--paper);
+  border-left-color: var(--flame);
 }
 
 .admin-empty {
@@ -105,11 +105,11 @@
 
 .alist__actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px 6px;
-  min-width: 0;
+  gap: 8px;
+  min-width: max-content;
 }
 
 .alist__name {
@@ -139,18 +139,6 @@
 .status-ok {
   font-size: 15px;
   color: var(--blue);
-}
-
-.cact {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-}
-
-.cact__question {
-  font-size: 15px;
-  color: var(--muted);
 }
 
 /* Постраничная навигация */
@@ -191,7 +179,8 @@
 .admin-form__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
 }
 
 .admin-form__group {

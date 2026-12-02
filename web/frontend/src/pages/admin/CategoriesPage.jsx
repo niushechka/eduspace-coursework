@@ -6,24 +6,25 @@ import Eyebrow from '../../components/Eyebrow'
 import Field from '../../components/Field'
 import PageHeader from '../../components/PageHeader'
 import SectionTitle from '../../components/SectionTitle'
-import ConfirmAction from '../../components/admin/ConfirmAction'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import AdminFlash from '../../components/admin/AdminFlash'
 import { useAdminData } from '../../context/useAdminData'
-import { slugify } from '../../utils/admin'
 import { pluralize } from '../../utils/format'
 import './CategoriesPage.css'
 
 const NEW = 'new'
 
 /** Форма категории: key = id категории, поэтому при выборе другой строки состояние сбрасывается. */
-function CategoryForm({ category, categories, onSave, onCancel }) {
+function CategoryForm({ category, categories, coursesCount = 0, deleting = false, onSave, onCancel, onDelete }) {
   const isNew = !category
   const [name, setName] = useState(category?.name ?? '')
   const [description, setDescription] = useState(category?.description ?? '')
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
 
   const others = categories.filter((item) => item.id !== category?.id)
-  const previewSlug = slugify(name) || category?.slug || ''
+  const locked = saving || deleting
 
   const handleName = (event) => {
     setName(event.target.value)
@@ -32,7 +33,7 @@ function CategoryForm({ category, categories, onSave, onCancel }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (saving) return
+    if (locked) return
     const trimmed = name.trim().replace(/\s+/g, ' ')
     const nextErrors = {
       name: !trimmed
@@ -74,12 +75,6 @@ function CategoryForm({ category, categories, onSave, onCancel }) {
           onChange={handleName}
         />
         <Field
-          label="Адрес в каталоге"
-          value={previewSlug}
-          readOnly
-          hint="Формируется автоматически из названия"
-        />
-        <Field
           label="Описание"
           multiline
           rows={4}
@@ -98,14 +93,55 @@ function CategoryForm({ category, categories, onSave, onCancel }) {
           </p>
         )}
         <div className="admin-form__actions">
-          <Button kind="dark" type="submit" disabled={saving}>
+          <Button kind="dark" type="submit" disabled={locked}>
             {saving ? 'Сохраняем…' : isNew ? 'Создать' : 'Сохранить'}
           </Button>
-          <Button kind="secondary" onClick={onCancel} disabled={saving}>
+          <Button kind="secondary" onClick={onCancel} disabled={locked}>
             Отмена
           </Button>
+          {!isNew &&
+            (coursesCount > 0 ? (
+              <Button
+                kind="danger"
+                type="button"
+                aria-label={`Удалить категорию «${category.name}» (недоступно: есть курсы)`}
+                disabled={locked}
+                onClick={onDelete}
+              >
+                Удалить
+              </Button>
+            ) : (
+              <Button
+                kind="danger"
+                type="button"
+                disabled={locked}
+                aria-label={`Удалить категорию «${category.name}»`}
+                onClick={() => setDeleteConfirmOpen(true)}
+              >
+                Удалить
+              </Button>
+            ))}
         </div>
       </form>
+
+      {deleteConfirmOpen && (
+        <ConfirmDialog
+          title="Удалить категорию?"
+          message={`Удалить категорию «${category.name}»? Это действие нельзя отменить.`}
+          cancelLabel="Отмена"
+          confirmLabel="Удалить"
+          confirmKind="danger"
+          busy={deleting}
+          busyLabel="Удаляем…"
+          onCancel={() => {
+            if (!deleting) setDeleteConfirmOpen(false)
+          }}
+          onConfirm={() => {
+            setDeleteConfirmOpen(false)
+            onDelete()
+          }}
+        />
+      )}
     </Card>
   )
 }
@@ -128,7 +164,6 @@ export default function CategoriesPage() {
 
   const countOf = (item) => item.coursesCount ?? courses.filter((c) => c.categoryId === item.id).length
   const selected = categories.find((item) => item.id === selectedId) ?? null
-  const emptyOnes = categories.filter((item) => countOf(item) === 0)
 
   const say = (text, isError = false) => setFlash({ text, error: isError })
 
@@ -146,6 +181,12 @@ export default function CategoriesPage() {
 
   const startNew = () => {
     setSelectedId(NEW)
+    setFormKey((value) => value + 1)
+    setFlash(null)
+  }
+
+  const selectCategory = (id) => {
+    setSelectedId(id)
     setFormKey((value) => value + 1)
     setFlash(null)
   }
@@ -172,10 +213,6 @@ export default function CategoriesPage() {
     }
   }
 
-  const note = emptyOnes.length
-    ? `Категорию с курсами удалить нельзя — сначала перенесите курсы в другую. Сейчас удалить можно только: ${emptyOnes.map((item) => `«${item.name}»`).join(', ')}.`
-    : 'Категорию с курсами удалить нельзя — сначала перенесите курсы в другую. Сейчас пустых категорий нет.'
-
   return (
     <AdminLayout>
       <PageHeader
@@ -187,11 +224,7 @@ export default function CategoriesPage() {
         }
       />
 
-      {flash && (
-        <p className={flash.error ? 'admin-flash admin-flash--error' : 'admin-flash'} role={flash.error ? 'alert' : 'status'}>
-          {flash.text}
-        </p>
-      )}
+      <AdminFlash flash={flash} />
 
       <div className="admin-grid admin-grid--wide">
         <div>
@@ -213,57 +246,39 @@ export default function CategoriesPage() {
             <Card pad={0}>
               <div className="alist__head cats__cols" aria-hidden="true">
                 <span>Название</span>
-                <span>Адрес</span>
                 <span>Курсов</span>
-                <span />
               </div>
               <ul className="alist" aria-label="Категории курсов">
                 {categories.map((item) => {
                   const count = countOf(item)
+                  const isSelected = item.id === selectedId
                   return (
                     <li key={item.id} className="alist__item">
-                      <div className={item.id === selectedId ? 'alist__row cats__cols alist__row--selected' : 'alist__row cats__cols'}>
+                      <div
+                        className={
+                          isSelected
+                            ? 'alist__row cats__cols cats__row alist__row--selected'
+                            : 'alist__row cats__cols cats__row'
+                        }
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
+                        aria-label={`Редактировать категорию «${item.name}»`}
+                        onClick={() => selectCategory(item.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            selectCategory(item.id)
+                          }
+                        }}
+                      >
                         <div className="alist__cell">
                           <div className="alist__name">{item.name}</div>
                           {item.description && <div className="alist__sub cats__desc">{item.description}</div>}
                         </div>
-                        <div className="alist__cell cats__slug">
-                          <span className="alist__label">Адрес: </span>/catalog/{item.slug}
-                        </div>
                         <div className="alist__cell">
                           <span className="alist__label">Курсов: </span>
                           {count}
-                        </div>
-                        <div className="alist__actions">
-                          <Button
-                            kind="ghost"
-                            size="sm"
-                            aria-label={`Изменить категорию «${item.name}»`}
-                            onClick={() => {
-                              setSelectedId(item.id)
-                              setFormKey((value) => value + 1)
-                            }}
-                          >
-                            Изменить
-                          </Button>
-                          {count > 0 ? (
-                            <Button
-                              kind="danger"
-                              size="sm"
-                              aria-label={`Удалить категорию «${item.name}» (недоступно: есть курсы)`}
-                              onClick={() => handleDelete(item)}
-                            >
-                              Удалить
-                            </Button>
-                          ) : (
-                            <ConfirmAction
-                              label="Удалить"
-                              question="Удалить?"
-                              disabled={busyId === item.id}
-                              ariaLabel={`Удалить категорию «${item.name}»`}
-                              onConfirm={() => handleDelete(item)}
-                            />
-                          )}
                         </div>
                       </div>
                     </li>
@@ -280,10 +295,12 @@ export default function CategoriesPage() {
             key={`${selectedId}-${formKey}`}
             category={selected}
             categories={categories}
+            coursesCount={selected ? countOf(selected) : 0}
+            deleting={selected ? busyId === selected.id : false}
             onSave={handleSave}
             onCancel={startNew}
+            onDelete={selected ? () => handleDelete(selected) : undefined}
           />
-          <p className="admin-note">{note}</p>
         </div>
       </div>
     </AdminLayout>

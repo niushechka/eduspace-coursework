@@ -60,8 +60,8 @@
 }
 
 .notice--ok {
-  background: var(--blue-soft);
-  border-left-color: var(--blue);
+  background: var(--paper);
+  border-left-color: var(--flame);
 }
 
 .notice__title {

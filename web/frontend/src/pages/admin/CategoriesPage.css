@@ -1,11 +1,19 @@
 .cats__cols,
 .cats__cols.alist__head {
-  --cols: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 0.6fr) minmax(0, 1.5fr);
+  --cols: minmax(0, 1fr) minmax(0, 0.35fr);
 }
 
-.cats__slug {
-  color: var(--muted);
-  overflow-wrap: anywhere;
+.cats__row {
+  cursor: pointer;
+}
+
+.cats__row:hover:not(.alist__row--selected) {
+  background: color-mix(in srgb, var(--soft) 55%, transparent);
+}
+
+.cats__row:focus-visible {
+  outline: 2px solid var(--abyss);
+  outline-offset: -2px;
 }
 
 .cats__desc {

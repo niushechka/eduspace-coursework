@@ -6,9 +6,7 @@
 
 .course-list__item {
   display: grid;
-  /* все колонки фиксированы: у каждой строки своя сетка, а auto-колонка кнопки
-     («Подробнее» уже, чем «Редактировать») сдвигала колонку статуса */
-  grid-template-columns: 56px minmax(0, 1fr) 190px 150px;
+  grid-template-columns: 56px minmax(0, 1fr) 190px;
   gap: 16px;
   align-items: center;
   padding: 16px;
@@ -58,11 +56,6 @@
   text-align: left;
 }
 
-.course-list__item > .btn {
-  justify-self: stretch;
-  white-space: nowrap;
-}
-
 .crumbs {
   margin-bottom: 10px;
   font-size: 15px;
@@ -86,12 +79,7 @@
     grid-template-columns: 56px minmax(0, 1fr);
   }
 
-  .course-list__status,
-  .course-list__item > .btn {
+  .course-list__status {
     grid-column: 2;
-  }
-
-  .course-list__item > .btn {
-    justify-self: start;
   }
 }
