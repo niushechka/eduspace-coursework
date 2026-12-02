@@ -19,7 +19,8 @@
   color: var(--blue);
 }
 
-.site-header__nav a:hover {
+.site-header__nav a:hover,
+.site-header__nav a.is-active {
   color: var(--abyss);
 }
 

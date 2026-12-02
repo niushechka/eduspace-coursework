@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import Button from './Button'
 import { useAuth } from '../context/useAuth'
 import Logo from './Logo'
@@ -6,8 +6,14 @@ import UserMenu from './UserMenu'
 import { homePathFor } from '../utils/roles'
 import './SiteHeader.css'
 
-/** Шапка публичных страниц (до входа). */
+/** Шапка публичных страниц: логотип, навигация и вход / меню пользователя. */
 const roleLabels = { student: 'Студент', teacher: 'Преподаватель', admin: 'Администратор' }
+
+const navItems = [
+  { label: 'Каталог курсов', to: '/catalog' },
+  { label: 'Преподаватели', to: '/teachers' },
+  { label: 'Сертификаты', to: '/certificates' },
+]
 
 /** «Фамилия И.» */
 const shortName = (user) =>
@@ -35,9 +41,15 @@ export default function SiteHeader() {
       <div className="site-header__inner">
         <Logo to="/" />
         <nav className="site-header__nav" aria-label="Основная навигация">
-          <Link to="/catalog">Каталог курсов</Link>
-          <Link to="/register?role=teacher">Преподаватели</Link>
-          <Link to="/certificates">Сертификаты</Link>
+          {navItems.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) => (isActive ? 'is-active' : undefined)}
+            >
+              {item.label}
+            </NavLink>
+          ))}
         </nav>
         <div className="site-header__actions">
           {user ? (

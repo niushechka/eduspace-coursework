@@ -16,6 +16,7 @@ import NotFoundPage from './pages/NotFoundPage'
 import ProfileRoute from './pages/ProfileRoute'
 import RegisterPage from './pages/RegisterPage'
 import SearchPage from './pages/search/SearchPage'
+import TeachersPage from './pages/TeachersPage'
 import TestPage from './pages/student/TestPage'
 import TestsPage from './pages/student/TestsPage'
 import AdminCategoriesPage from './pages/admin/CategoriesPage'
@@ -42,8 +43,9 @@ export default function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
-      {/* Каталог и проверка сертификатов открыты всем; внутри кабинета получают его каркас */}
+      {/* Каталог, преподаватели и проверка сертификатов — публичный SiteHeader (publicChrome) */}
       <Route path="/catalog" element={<CatalogPage />} />
+      <Route path="/teachers" element={<TeachersPage />} />
       <Route path="/certificates" element={<CertificateCheckPage />} />
 
       {/* Кабинет студента (/profile общий для всех ролей — см. ниже) */}

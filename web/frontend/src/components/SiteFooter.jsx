@@ -9,7 +9,7 @@ const columns = [
     title: 'Платформа',
     links: [
       { label: 'Каталог курсов', to: '/catalog' },
-      { label: 'Преподаватели', to: '/register?role=teacher' },
+      { label: 'Преподаватели', to: '/teachers' },
       { label: 'Сертификаты', to: '/certificates' },
     ],
   },

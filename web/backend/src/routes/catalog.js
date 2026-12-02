@@ -4,7 +4,8 @@ import { Router } from 'express'
 import { badRequest, notFound } from '../errors.js'
 import { toId } from '../validation.js'
 import { ACTIVE_ENROLLMENT, decorateForStudent, loadStructure, loadStudentState } from '../services/curriculum.js'
-import { courseInclude, LEVELS, slugify, toCourseDto } from '../services/dto.js'
+import { courseInclude, LEVELS, slugify, teacherName, toCourseDto } from '../services/dto.js'
+import { fullName } from '../services/notifications.js'
 
 export const DURATIONS = {
   short: (hours) => hours <= 20,
@@ -49,6 +50,60 @@ export function createCatalogRouter({ prisma, authenticate }) {
         description: c.description,
         coursesCount: c._count.courses,
       })),
+    })
+  })
+
+  // GET /api/teachers — публичный список одобренных преподавателей с опубликованными курсами
+  router.get('/teachers', async (_req, res) => {
+    const teachers = await prisma.user.findMany({
+      where: {
+        isBlocked: false,
+        teacherApproved: true,
+        role: { code: 'teacher' },
+        taughtCourses: { some: { isBlocked: false, status: 'published' } },
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        middleName: true,
+        avatar: true,
+        taughtCourses: {
+          where: { isBlocked: false, status: 'published' },
+          orderBy: { title: 'asc' },
+          select: {
+            id: true,
+            title: true,
+            category: { select: { id: true, name: true } },
+          },
+        },
+      },
+    })
+
+    res.json({
+      items: teachers.map((t) => {
+        const subjects = [...new Set(t.taughtCourses.map((c) => c.category.name))]
+        const title = subjects.length ? `Преподаватель · ${subjects.join(', ')}` : 'Преподаватель'
+        const bio = subjects.length
+          ? `Ведёт открытые курсы в направлениях: ${subjects.join(', ')}.`
+          : 'Автор курсов на платформе EduSpace.'
+        return {
+          id: t.id,
+          name: teacherName(t),
+          fullName: fullName(t),
+          avatarUrl: t.avatar ?? null,
+          title,
+          bio,
+          subjects,
+          coursesCount: t.taughtCourses.length,
+          courses: t.taughtCourses.map((c) => ({
+            id: c.id,
+            title: c.title,
+            category: c.category.name,
+          })),
+        }
+      }),
     })
   })
 
