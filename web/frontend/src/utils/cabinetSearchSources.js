@@ -87,7 +87,7 @@ export function adminSources({ users = [], categories = [], courses = [] }) {
       title: course.title,
       category: course.categoryName ?? course.category?.name ?? '',
       teacher: course.teacherName ?? course.teacher?.name ?? '',
-      to: '/admin/courses',
+      to: byQuery('/admin/courses', course.title),
     })),
     categories: categories.map((category) => ({
       id: String(category.id),
@@ -102,7 +102,8 @@ export function adminSources({ users = [], categories = [], courses = [] }) {
           type: 'lesson',
           title: lesson.title,
           course: course.title,
-          to: '/admin/courses',
+          // фильтр на странице курсов — по названию курса
+          to: byQuery('/admin/courses', course.title),
         })),
       ),
     ),
