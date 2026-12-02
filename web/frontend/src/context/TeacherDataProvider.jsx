@@ -65,6 +65,23 @@ function sameOptions(a = [], b = []) {
   )
 }
 
+function relocateList(list, fromIndex, toIndex) {
+  if (fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length || fromIndex === toIndex) {
+    return null
+  }
+  const next = [...list]
+  const [item] = next.splice(fromIndex, 1)
+  next.splice(toIndex, 0, item)
+  return next
+}
+
+function resolveLocalTarget(fromIndex, move) {
+  if (typeof move === 'number') return fromIndex + move
+  if (move && typeof move === 'object' && move.toIndex !== undefined) return Number(move.toIndex)
+  if (move && typeof move === 'object' && move.dir !== undefined) return fromIndex + Number(move.dir)
+  return fromIndex
+}
+
 export default function TeacherDataProvider({ children }) {
   const { user } = useAuth()
   const teacherKey = user?.role === 'teacher' && user?.status !== 'pending' ? user.id : null
@@ -338,13 +355,40 @@ export default function TeacherDataProvider({ children }) {
     [patchCourseDetail, refreshCoursesList],
   )
 
-  const moveModule = useCallback(
-    async (courseId, moduleId, dir) => {
-      const modules = await teacherApi.moveModule(moduleId, dir)
+  const syncCourseModules = useCallback(
+    (courseId, modules) => {
+      const id = Number(courseId)
+      const prev = courseDetailsRef.current.key === teacherKey ? courseDetailsRef.current.map[id] : null
+      if (prev) {
+        courseDetailsRef.current = {
+          key: teacherKey,
+          map: { ...courseDetailsRef.current.map, [id]: { ...prev, modules } },
+        }
+      }
       patchCourseDetail(courseId, (course) => ({ ...course, modules }))
-      return modules
     },
-    [patchCourseDetail],
+    [patchCourseDetail, teacherKey],
+  )
+
+  const moveModule = useCallback(
+    async (courseId, moduleId, move) => {
+      const id = Number(courseId)
+      const detail = courseDetailsRef.current.key === teacherKey ? courseDetailsRef.current.map[id] : null
+      const fromIndex = detail?.modules?.findIndex((m) => m.id === moduleId) ?? -1
+      const toIndex = resolveLocalTarget(fromIndex, move)
+      const optimistic = detail && fromIndex >= 0 ? relocateList(detail.modules, fromIndex, toIndex) : null
+      const snapshot = detail?.modules
+      if (optimistic) syncCourseModules(courseId, optimistic)
+      try {
+        const modules = await teacherApi.moveModule(moduleId, move)
+        syncCourseModules(courseId, modules)
+        return modules
+      } catch (err) {
+        if (snapshot) syncCourseModules(courseId, snapshot)
+        throw err
+      }
+    },
+    [syncCourseModules, teacherKey],
   )
 
   const addItem = useCallback(
@@ -421,12 +465,38 @@ export default function TeacherDataProvider({ children }) {
   )
 
   const moveItem = useCallback(
-    async (courseId, itemType, itemId, dir) => {
-      const modules = await teacherApi.moveItem(itemType, itemId, dir)
-      patchCourseDetail(courseId, (course) => ({ ...course, modules }))
-      return modules
+    async (courseId, itemType, itemId, move) => {
+      const id = Number(courseId)
+      const detail = courseDetailsRef.current.key === teacherKey ? courseDetailsRef.current.map[id] : null
+      let snapshot = null
+      if (detail) {
+        const moduleIndex = detail.modules.findIndex((m) =>
+          m.items.some((item) => item.type === itemType && item.id === itemId),
+        )
+        if (moduleIndex >= 0) {
+          const mod = detail.modules[moduleIndex]
+          const fromIndex = mod.items.findIndex((item) => item.type === itemType && item.id === itemId)
+          const toIndex = resolveLocalTarget(fromIndex, move)
+          const nextItems = relocateList(mod.items, fromIndex, toIndex)
+          if (nextItems) {
+            snapshot = detail.modules
+            syncCourseModules(
+              courseId,
+              detail.modules.map((m, i) => (i === moduleIndex ? { ...m, items: nextItems } : m)),
+            )
+          }
+        }
+      }
+      try {
+        const modules = await teacherApi.moveItem(itemType, itemId, move)
+        syncCourseModules(courseId, modules)
+        return modules
+      } catch (err) {
+        if (snapshot) syncCourseModules(courseId, snapshot)
+        throw err
+      }
     },
-    [patchCourseDetail],
+    [syncCourseModules, teacherKey],
   )
 
   const saveTest = useCallback(

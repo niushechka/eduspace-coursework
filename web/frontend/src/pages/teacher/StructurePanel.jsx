@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import Button from '../../components/Button'
-import Chevron from '../../components/icons/Chevron'
+import DragHandle from '../../components/icons/DragHandle'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { useTeacherData } from '../../context/useTeacherData'
 import { useAttachmentCounts } from '../../hooks/useAttachments'
@@ -11,11 +11,28 @@ import { courseItems, typeLabels } from '../../utils/teacher'
 const typeTone = { lesson: 'var(--muted)', test: 'var(--truffle)', homework: 'var(--flame-text)' }
 const itemKeyOf = (item) => item?.key ?? `${item.type}:${item.id}`
 
+const DND_MODULE = 'application/x-eduspace-module'
+const DND_ITEM = 'application/x-eduspace-item'
+
+function dropIndexFromPoint(clientY, element, baseIndex) {
+  const rect = element.getBoundingClientRect()
+  return clientY < rect.top + rect.height / 2 ? baseIndex : baseIndex + 1
+}
+
+function toIndexAfterRemove(fromIndex, insertIndex) {
+  if (insertIndex > fromIndex) return insertIndex - 1
+  return insertIndex
+}
+
 /** Дерево курса: модули и элементы с добавлением, переименованием, удалением и порядком (через API). */
 export default function StructurePanel({ course, selectedKey, onSelect, onError, readOnly }) {
   const { addModule, renameModule, deleteModule, moveModule, addItem, deleteItem, moveItem } = useTeacherData()
   const [renaming, setRenaming] = useState(null) // { id, title }
   const [busy, setBusy] = useState(false)
+  const [drag, setDrag] = useState(null) // { kind, id, moduleId?, type?, fromIndex }
+  const [over, setOver] = useState(null) // { kind, moduleId?, insertIndex }
+  const dragRef = useRef(null)
+  const overRef = useRef(null)
 
   const homeworkIds = useMemo(
     () =>
@@ -37,6 +54,24 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
     } finally {
       setBusy(false)
     }
+  }
+
+  const setDragState = (next) => {
+    dragRef.current = next
+    setDrag(next)
+  }
+
+  const setOverState = (next) => {
+    const value = typeof next === 'function' ? next(overRef.current) : next
+    overRef.current = value
+    setOver(value)
+  }
+
+  const clearDnD = () => {
+    dragRef.current = null
+    overRef.current = null
+    setDrag(null)
+    setOver(null)
   }
 
   const startRename = (module) => setRenaming({ id: module.id, title: module.title })
@@ -69,6 +104,97 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
       onSelect(itemKeyOf(created))
     })
 
+  const beginModuleDrag = (event, module, fromIndex) => {
+    if (readOnly || busy) return
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData(DND_MODULE, String(module.id))
+    event.dataTransfer.setData('text/plain', module.title)
+    setDragState({ kind: 'module', id: module.id, fromIndex })
+    setOverState(null)
+  }
+
+  const beginItemDrag = (event, moduleId, item, fromIndex) => {
+    if (readOnly || busy) return
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData(DND_ITEM, JSON.stringify({ moduleId, type: item.type, id: item.id }))
+    event.dataTransfer.setData('text/plain', item.title || 'Без названия')
+    setDragState({ kind: 'item', id: item.id, moduleId, type: item.type, fromIndex })
+    setOverState(null)
+  }
+
+  const onModuleDragOver = (event, moduleIndex) => {
+    if (!dragRef.current || dragRef.current.kind !== 'module') return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    const insertIndex = dropIndexFromPoint(event.clientY, event.currentTarget, moduleIndex)
+    setOverState((prev) =>
+      prev?.kind === 'module' && prev.insertIndex === insertIndex ? prev : { kind: 'module', insertIndex },
+    )
+  }
+
+  const onItemDragOver = (event, moduleId, itemIndex) => {
+    const current = dragRef.current
+    if (!current || current.kind !== 'item' || current.moduleId !== moduleId) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    const insertIndex = dropIndexFromPoint(event.clientY, event.currentTarget, itemIndex)
+    setOverState((prev) =>
+      prev?.kind === 'item' && prev.moduleId === moduleId && prev.insertIndex === insertIndex
+        ? prev
+        : { kind: 'item', moduleId, insertIndex },
+    )
+  }
+
+  const onModuleBoxDragOver = (event, moduleId, itemCount) => {
+    const current = dragRef.current
+    if (!current || current.kind !== 'item' || current.moduleId !== moduleId || itemCount > 0) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    setOverState({ kind: 'item', moduleId, insertIndex: 0 })
+  }
+
+  const commitModuleDrop = () => {
+    const current = dragRef.current
+    const target = overRef.current
+    if (!current || current.kind !== 'module' || !target || target.kind !== 'module') {
+      clearDnD()
+      return
+    }
+    const nextIndex = toIndexAfterRemove(current.fromIndex, target.insertIndex)
+    const moduleId = current.id
+    clearDnD()
+    if (nextIndex === current.fromIndex) return
+    void runAction(() => moveModule(course.id, moduleId, { toIndex: nextIndex }))
+  }
+
+  const commitItemDrop = () => {
+    const current = dragRef.current
+    const target = overRef.current
+    if (!current || current.kind !== 'item' || !target || target.kind !== 'item' || target.moduleId !== current.moduleId) {
+      clearDnD()
+      return
+    }
+    const nextIndex = toIndexAfterRemove(current.fromIndex, target.insertIndex)
+    const { type, id } = current
+    clearDnD()
+    if (nextIndex === current.fromIndex) return
+    void runAction(() => moveItem(course.id, type, id, { toIndex: nextIndex }))
+  }
+
+  const moduleDropClass = (moduleIndex) => {
+    if (over?.kind !== 'module') return ''
+    if (over.insertIndex === moduleIndex) return ' module--drop-before'
+    if (over.insertIndex === moduleIndex + 1) return ' module--drop-after'
+    return ''
+  }
+
+  const itemDropClass = (moduleId, itemIndex, itemCount) => {
+    if (over?.kind !== 'item' || over.moduleId !== moduleId) return ''
+    if (over.insertIndex === itemIndex) return ' srow--drop-before'
+    if (over.insertIndex === itemIndex + 1 && itemIndex === itemCount - 1) return ' srow--drop-after'
+    return ''
+  }
+
   return (
     <div className="structure">
       {course.modules.length === 0 && (
@@ -77,8 +203,18 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
 
       {course.modules.map((module, moduleIndex) => {
         const editing = renaming?.id === module.id
+        const moduleDragging = drag?.kind === 'module' && drag.id === module.id
         return (
-          <section key={module.id} className="module" aria-label={module.title}>
+          <section
+            key={module.id}
+            className={`module${moduleDragging ? ' module--dragging' : ''}${moduleDropClass(moduleIndex)}`}
+            aria-label={module.title}
+            onDragOver={(event) => onModuleDragOver(event, moduleIndex)}
+            onDrop={(event) => {
+              event.preventDefault()
+              commitModuleDrop()
+            }}
+          >
             <div className="module__head">
               {editing ? (
                 <form
@@ -105,27 +241,33 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
                 </form>
               ) : (
                 <>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      className="drag-handle"
+                      aria-label={`Переместить модуль «${module.title}». Перетащите или стрелки вверх/вниз`}
+                      title="Перетащить"
+                      draggable={!busy}
+                      disabled={busy}
+                      onDragStart={(event) => beginModuleDrag(event, module, moduleIndex)}
+                      onDragEnd={clearDnD}
+                      onKeyDown={(event) => {
+                        if (event.key === 'ArrowUp' && moduleIndex > 0) {
+                          event.preventDefault()
+                          void runAction(() => moveModule(course.id, module.id, -1))
+                        }
+                        if (event.key === 'ArrowDown' && moduleIndex < course.modules.length - 1) {
+                          event.preventDefault()
+                          void runAction(() => moveModule(course.id, module.id, 1))
+                        }
+                      }}
+                    >
+                      <DragHandle />
+                    </button>
+                  )}
                   <h3 className="module__title">{module.title}</h3>
                   {!readOnly && (
                     <span className="module__tools">
-                      <button
-                        type="button"
-                        className="tbtn tbtn--arrow"
-                        aria-label={`Поднять модуль «${module.title}»`}
-                        disabled={busy || moduleIndex === 0}
-                        onClick={() => runAction(() => moveModule(course.id, module.id, -1))}
-                      >
-                        <Chevron direction="up" />
-                      </button>
-                      <button
-                        type="button"
-                        className="tbtn tbtn--arrow"
-                        aria-label={`Опустить модуль «${module.title}»`}
-                        disabled={busy || moduleIndex === course.modules.length - 1}
-                        onClick={() => runAction(() => moveModule(course.id, module.id, 1))}
-                      >
-                        <Chevron direction="down" />
-                      </button>
                       <button type="button" className="tbtn" onClick={() => startRename(module)}>
                         Изменить
                       </button>
@@ -140,13 +282,60 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
               )}
             </div>
 
-            <div className="module__box">
+            <div
+              className="module__box"
+              onDragOver={(event) => onModuleBoxDragOver(event, module.id, module.items.length)}
+              onDrop={(event) => {
+                if (dragRef.current?.kind === 'item' && dragRef.current.moduleId === module.id) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  commitItemDrop()
+                }
+              }}
+            >
               {module.items.length === 0 && <div className="module__empty">В модуле пока пусто</div>}
               {module.items.map((item, index) => {
                 const key = itemKeyOf(item)
                 const selected = key === selectedKey
+                const itemDragging = drag?.kind === 'item' && drag.id === item.id && drag.type === item.type
                 return (
-                  <div key={key} className={selected ? 'srow srow--selected' : 'srow'}>
+                  <div
+                    key={key}
+                    className={`${selected ? 'srow srow--selected' : 'srow'}${itemDragging ? ' srow--dragging' : ''}${itemDropClass(module.id, index, module.items.length)}`}
+                    onDragOver={(event) => {
+                      event.stopPropagation()
+                      onItemDragOver(event, module.id, index)
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      commitItemDrop()
+                    }}
+                  >
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        className="drag-handle"
+                        aria-label={`Переместить «${item.title || 'Без названия'}». Перетащите или стрелки вверх/вниз`}
+                        title="Перетащить"
+                        draggable={!busy}
+                        disabled={busy}
+                        onDragStart={(event) => beginItemDrag(event, module.id, item, index)}
+                        onDragEnd={clearDnD}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ArrowUp' && index > 0) {
+                            event.preventDefault()
+                            void runAction(() => moveItem(course.id, item.type, item.id, -1))
+                          }
+                          if (event.key === 'ArrowDown' && index < module.items.length - 1) {
+                            event.preventDefault()
+                            void runAction(() => moveItem(course.id, item.type, item.id, 1))
+                          }
+                        }}
+                      >
+                        <DragHandle />
+                      </button>
+                    )}
                     <span className="srow__type" style={{ color: typeTone[item.type] }}>
                       {typeLabels[item.type]}
                     </span>
@@ -164,28 +353,6 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
                       </span>
                     )}
                     <span className="srow__tools">
-                      {!readOnly && (
-                        <>
-                          <button
-                            type="button"
-                            className="tbtn tbtn--arrow"
-                            aria-label={`Поднять «${item.title}»`}
-                            disabled={busy || index === 0}
-                            onClick={() => runAction(() => moveItem(course.id, item.type, item.id, -1))}
-                          >
-                            <Chevron direction="up" />
-                          </button>
-                          <button
-                            type="button"
-                            className="tbtn tbtn--arrow"
-                            aria-label={`Опустить «${item.title}»`}
-                            disabled={busy || index === module.items.length - 1}
-                            onClick={() => runAction(() => moveItem(course.id, item.type, item.id, 1))}
-                          >
-                            <Chevron direction="down" />
-                          </button>
-                        </>
-                      )}
                       <button type="button" className="tbtn" onClick={() => onSelect(key)}>
                         {readOnly ? 'Открыть' : 'Изменить'}
                       </button>

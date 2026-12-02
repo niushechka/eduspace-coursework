@@ -8,7 +8,7 @@ import { requireManagedCourse } from '../services/access.js'
 import { courseInclude, COURSE_STATUS_LABEL, displayStatus, toCourseDto } from '../services/dto.js'
 import {
   byOrder, itemDto, loadEditorTree, parseCourseFields, parseHomeworkFields, parseLessonFields, parseQuestion,
-  parseTestFields, publishIssues, optString,
+  parseTestFields, publishIssues, optInt, optString,
 } from '../services/editor.js'
 import {
   deleteStoredLessonVideo,
@@ -171,15 +171,29 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
     res.status(204).end()
   })
 
+  /** Переносит элемент списка с fromIndex на toIndex (мутирует массив). */
+  function relocate(list, fromIndex, toIndex) {
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length || fromIndex === toIndex) return false
+    const [item] = list.splice(fromIndex, 1)
+    list.splice(toIndex, 0, item)
+    return true
+  }
+
+  /** Цель перемещения: либо { toIndex } (0-based), либо { dir: -1|1 }. */
+  function resolveMoveTarget(body, index, length) {
+    const toIndex = optInt(body ?? {}, 'toIndex', 0, Math.max(0, length - 1), 'Индекс')
+    if (toIndex !== undefined) return toIndex
+    const dir = Number(body?.dir)
+    if (![-1, 1].includes(dir)) throw badRequest('Укажите toIndex или направление: -1 или 1', { dir: '-1 (вверх) или 1 (вниз)' })
+    return index + dir
+  }
+
   router.post('/modules/:id/move', async (req, res) => {
     const module = await ownModule(req)
-    const dir = Number(req.body?.dir)
-    if (![-1, 1].includes(dir)) throw badRequest('Укажите направление: -1 или 1', { dir: '-1 (вверх) или 1 (вниз)' })
     const list = await prisma.courseModule.findMany({ where: { courseId: module.courseId }, orderBy: [{ orderIndex: 'asc' }, { id: 'asc' }] })
     const index = list.findIndex((m) => m.id === module.id)
-    const target = index + dir
-    if (target >= 0 && target < list.length) {
-      ;[list[index], list[target]] = [list[target], list[index]]
+    const target = resolveMoveTarget(req.body, index, list.length)
+    if (relocate(list, index, target)) {
       await prisma.$transaction(list.map((m, i) => prisma.courseModule.update({ where: { id: m.id }, data: { orderIndex: i + 1 } })))
     }
     res.json({ modules: await loadEditorTree(prisma, module.courseId) })
@@ -267,13 +281,11 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
 
     router.post(`/${plural}/:id/move`, async (req, res) => {
       const item = await ownItem(req)
-      const dir = Number(req.body?.dir)
-      if (![-1, 1].includes(dir)) throw badRequest('Укажите направление: -1 или 1', { dir: '-1 (вверх) или 1 (вниз)' })
       if (item.moduleId) {
         await renumberModule(item.moduleId, (list) => {
           const index = list.findIndex((x) => x.type === kind && x.id === item.id)
-          const target = index + dir
-          if (target >= 0 && target < list.length) [list[index], list[target]] = [list[target], list[index]]
+          const target = resolveMoveTarget(req.body, index, list.length)
+          relocate(list, index, target)
         })
       }
       res.json({ modules: await loadEditorTree(prisma, item.courseId) })

@@ -55,8 +55,10 @@ export async function deleteModule(moduleId) {
   return api.delete(`/api/teacher/modules/${moduleId}`)
 }
 
-export async function moveModule(moduleId, dir) {
-  const data = await api.post(`/api/teacher/modules/${moduleId}/move`, { dir })
+/** move: число ±1 (шаг) или { dir } / { toIndex } (0-based абсолютный индекс). */
+export async function moveModule(moduleId, move) {
+  const body = typeof move === 'number' ? { dir: move } : move
+  const data = await api.post(`/api/teacher/modules/${moduleId}/move`, body)
   return (data.modules ?? []).map(toTeacherModule)
 }
 
@@ -142,9 +144,11 @@ export async function deleteItem(type, itemId) {
   return api.delete(`/api/teacher/${plural}/${itemId}`)
 }
 
-export async function moveItem(type, itemId, dir) {
+/** move: число ±1 (шаг) или { dir } / { toIndex } (0-based абсолютный индекс в модуле). */
+export async function moveItem(type, itemId, move) {
   const plural = TYPE_PLURAL[type]
-  const data = await api.post(`/api/teacher/${plural}/${itemId}/move`, { dir })
+  const body = typeof move === 'number' ? { dir: move } : move
+  const data = await api.post(`/api/teacher/${plural}/${itemId}/move`, body)
   return (data.modules ?? []).map(toTeacherModule)
 }
 
