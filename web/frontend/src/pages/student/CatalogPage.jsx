@@ -458,8 +458,8 @@ export default function CatalogPage({ tab = 'catalog' }) {
               <input
                 type="search"
                 className="catalog__search"
-                placeholder="Название курса, например «Python»"
-                aria-label="Поиск по названию курса"
+                placeholder="Курс или преподаватель, например «Python»"
+                aria-label="Поиск по названию курса или преподавателю"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />

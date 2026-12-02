@@ -126,11 +126,21 @@ export function createCatalogRouter({ prisma, authenticate }) {
     }
     if (!SORTS.includes(sort)) throw badRequest('Некорректная сортировка', { sort: `Допустимо: ${SORTS.join(', ')}` })
     if (typeof q === 'string' && q.trim()) {
-      const contains = { contains: q.trim(), mode: 'insensitive' }
+      const term = q.trim()
+      const contains = { contains: term, mode: 'insensitive' }
+      const tokens = term.split(/\s+/).filter(Boolean)
+      const teacherNameMatch = (token) => ({
+        OR: [
+          { firstName: { contains: token, mode: 'insensitive' } },
+          { lastName: { contains: token, mode: 'insensitive' } },
+          { middleName: { contains: token, mode: 'insensitive' } },
+        ],
+      })
+      // q ищет по названию/описанию курса и по ФИО преподавателя (фамилия, имя, отчество; несколько слов — все должны совпасть)
       where.OR = [
         { title: contains },
         { description: contains },
-        { teacher: { OR: [{ firstName: contains }, { lastName: contains }] } },
+        { teacher: { AND: tokens.map(teacherNameMatch) } },
       ]
     }
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1)

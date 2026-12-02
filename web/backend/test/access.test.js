@@ -451,6 +451,47 @@ describe('каталог курсов', () => {
     }
   })
 
+  it('поиск q находит опубликованные курсы по фамилии и ФИО преподавателя', async () => {
+    const tutor = await createUserInDb(ctx.prisma, {
+      role: 'teacher',
+      email: 'sidorov.catalog@test.ru',
+      teacherApproved: true,
+      firstName: 'Пётр',
+      lastName: 'СидоровКаталог',
+      middleName: 'Ильич',
+    })
+    await ctx.prisma.course.create({
+      data: {
+        title: 'Курс без фамилии в названии',
+        description: 'Описание без упоминания преподавателя в тексте',
+        level: 'Средний',
+        durationHours: 24,
+        slug: 'by-teacher-surname',
+        status: 'published',
+        categoryId: f.category.id,
+        teacherId: tutor.id,
+      },
+    })
+
+    const bySurname = await client.get('/api/courses?q=СидоровКаталог')
+    assert.equal(bySurname.status, 200)
+    assert.deepEqual(
+      bySurname.body.items.map((c) => c.title),
+      ['Курс без фамилии в названии'],
+    )
+
+    const byFull = await client.get('/api/courses?q=СидоровКаталог%20Пётр')
+    assert.equal(byFull.status, 200)
+    assert.deepEqual(
+      byFull.body.items.map((c) => c.title),
+      ['Курс без фамилии в названии'],
+    )
+
+    const byMiddle = await client.get('/api/courses?q=Ильич')
+    assert.equal(byMiddle.status, 200)
+    assert.ok(byMiddle.body.items.some((c) => c.title === 'Курс без фамилии в названии'))
+  })
+
   it('карточка курса содержит поля каталога: slug, уровень, часы, обложку', async () => {
     const res = await client.get(`/api/courses/${f.course.id}`)
     assert.equal(res.body.course.slug, 'test-course')
