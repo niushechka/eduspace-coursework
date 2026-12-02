@@ -9,6 +9,8 @@ import {
 } from '../validation.js'
 import { dummyVerify, hashPassword, verifyPassword } from './password.js'
 import { parseAvatarDataUrl } from './avatar.js'
+import { fullName } from './names.js'
+import { notifyAdmins } from './notifications.js'
 import { toPublicUser } from './userMapper.js'
 
 const INVALID_CREDENTIALS = 'Неверный email или пароль'
@@ -44,6 +46,16 @@ export function createAuthService({ prisma, tokens, limiter, config }) {
         throw conflict('Пользователь с таким email уже зарегистрирован', { email: 'Этот email уже занят' }, 'EMAIL_TAKEN')
       }
       throw err
+    }
+
+    // Заявка преподавателя — уведомление всем администраторам
+    if (data.role === 'teacher') {
+      await notifyAdmins(prisma, {
+        kind: 'teacher',
+        title: `Новая заявка преподавателя: ${fullName(user)}`,
+        body: user.email,
+        link: '/admin/users',
+      })
     }
 
     const session = await tokens.createSession(user, { remember: false, ...meta })

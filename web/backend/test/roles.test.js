@@ -114,6 +114,28 @@ describe('доступ по ролям', () => {
     assert.equal((await post(9999)).status, 404)
   })
 
+  it('регистрация преподавателя создаёт уведомление администратору; лента и прочтение работают', async () => {
+    const admin = await loginAdmin()
+    await registerAs('teacher', 'pending.note@mail.ru')
+
+    const list = await admin.client.get('/api/notifications', { token: admin.token })
+    assert.equal(list.status, 200)
+    assert.equal(list.body.unread, 1)
+    assert.match(list.body.items[0].title, /Новая заявка преподавателя: Гуща Анна/)
+    assert.equal(list.body.items[0].body, 'pending.note@mail.ru')
+    assert.equal(list.body.items[0].link, '/admin/users')
+
+    const readOne = await admin.client.post(`/api/notifications/${list.body.items[0].id}/read`, {}, { token: admin.token })
+    assert.equal(readOne.status, 200)
+    assert.equal(readOne.body.notification.read, true)
+    assert.equal((await admin.client.get('/api/notifications', { token: admin.token })).body.unread, 0)
+
+    await registerAs('teacher', 'pending.note2@mail.ru')
+    assert.equal((await admin.client.get('/api/notifications', { token: admin.token })).body.unread, 1)
+    assert.equal((await admin.client.post('/api/notifications/read-all', {}, { token: admin.token })).body.updated, 1)
+    assert.equal((await admin.client.get('/api/notifications', { token: admin.token })).body.unread, 0)
+  })
+
   it('администратор не имеет доступа к teacher-эндпоинтам (роль не совпадает)', async () => {
     const admin = await loginAdmin()
     assert.equal((await admin.client.get('/api/teacher/ping', { token: admin.token })).status, 403)

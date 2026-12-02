@@ -490,6 +490,9 @@ export const NOTIFICATIONS = [
   ['kantarovich', 'submission', 'Новая работа: Гуща Анна — «Эссе «Персоны»», попытка 2', 2, '/teacher/review', false],
   ['kantarovich', 'enrollment', 'Новая заявка на курс «UX-исследования»: Новожилов Егор', 17, '/teacher/courses/ux/students', false],
   ['kantarovich', 'deadline', 'Срок сдачи ДЗ «Редизайн экрана входа» истекает через 9 дней', 25, '/teacher/courses/ui', false],
+  ['admin', 'teacher', 'Новая заявка преподавателя: Громов Сергей Олегович', 5, '/admin/users', false],
+  ['admin', 'teacher', 'Новая заявка преподавателя: Иванова Светлана Андреевна', 14, '/admin/users', false],
+  ['admin', 'complaint', 'На курс «Криптотрейдинг за 3 дня» поступили жалобы (14)', 20, '/admin/courses', false],
 ]
 
 // ---------------------------------------------------------------- Сертификаты (реестр из student.js)
