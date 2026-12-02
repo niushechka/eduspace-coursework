@@ -45,9 +45,10 @@ async function parseErrorResponse(response) {
   )
 }
 
-async function rawFetch(path, { method = 'GET', body, token, accept = 'application/json' } = {}) {
-  const headers = { Accept: accept }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+async function rawFetch(path, { method = 'GET', body, token, accept = 'application/json', contentType, rawBody = false, headers: extraHeaders } = {}) {
+  const headers = { Accept: accept, ...extraHeaders }
+  if (body !== undefined && !rawBody) headers['Content-Type'] = 'application/json'
+  if (rawBody && contentType) headers['Content-Type'] = contentType
   if (token) headers.Authorization = `Bearer ${token}`
 
   let response
@@ -56,7 +57,7 @@ async function rawFetch(path, { method = 'GET', body, token, accept = 'applicati
       method,
       headers,
       credentials: 'include',
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : rawBody ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'NETWORK_ERROR', 'Не удалось связаться с сервером. Проверьте соединение и повторите попытку.')
@@ -171,11 +172,17 @@ export function requestBlob(path, options = {}) {
   return runWithAuth(rawBlob, path, options)
 }
 
+/** PUT/POST бинарного тела (например, видео урока) с Bearer и авто-обновлением сессии. */
+export function requestBinary(path, { method = 'PUT', body, contentType, ...options } = {}) {
+  return runWithAuth(rawRequest, path, { ...options, method, body, contentType, rawBody: true })
+}
+
 export const api = {
   get: (path, options) => request(path, { ...options, method: 'GET' }),
   post: (path, body, options) => request(path, { ...options, method: 'POST', body }),
   patch: (path, body, options) => request(path, { ...options, method: 'PATCH', body }),
   put: (path, body, options) => request(path, { ...options, method: 'PUT', body }),
+  putBinary: (path, body, options) => requestBinary(path, { ...options, method: 'PUT', body }),
   delete: (path, options) => request(path, { ...options, method: 'DELETE' }),
   blob: (path, options) => requestBlob(path, { ...options, method: 'GET' }),
 }

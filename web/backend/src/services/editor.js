@@ -2,6 +2,7 @@
 import { badRequest } from '../errors.js'
 import { homeworkFormats, parseAnswerFormats } from './answerFormats.js'
 import { LEVELS } from './dto.js'
+import { isExternalVideoUrl, publicVideoUrl } from './lessonVideo.js'
 import { percentToPoints } from './scoring.js'
 
 const TYPE_ORDER = { lesson: 0, homework: 1, test: 2 }
@@ -68,8 +69,11 @@ export function parseLessonFields(body, { create }) {
   const minutes = optInt(body, 'minutes', 1, 600, 'Длительность', ['durationMin'])
   if (minutes !== undefined) data.durationMin = minutes
   if (body.videoUrl !== undefined) {
+    // Через PATCH — только внешняя ссылка или очистка. Файлы загружаются отдельным эндпоинтом.
     const url = body.videoUrl === null ? '' : optString(body, 'videoUrl', { max: 500, label: 'Ссылка на видео' })
-    if (url && !/^https?:\/\/\S+$/i.test(url)) throw badRequest('Проверьте правильность заполнения полей', { videoUrl: 'Нужна ссылка http(s)' })
+    if (url && !isExternalVideoUrl(url)) {
+      throw badRequest('Проверьте правильность заполнения полей', { videoUrl: 'Нужна ссылка http(s) или загрузите файл' })
+    }
     data.videoUrl = url || null
   }
   return data
@@ -173,7 +177,17 @@ export const questionDto = (q) => ({
 })
 
 export const itemDto = {
-  lesson: (l) => ({ type: 'lesson', id: l.id, key: `lesson:${l.id}`, title: l.title, minutes: l.durationMin, content: l.content ?? '', videoUrl: l.videoUrl, isBlocked: l.isBlocked }),
+  lesson: (l) => ({
+    type: 'lesson',
+    id: l.id,
+    key: `lesson:${l.id}`,
+    title: l.title,
+    minutes: l.durationMin,
+    content: l.content ?? '',
+    videoUrl: publicVideoUrl(l),
+    hasUploadedVideo: Boolean(l.videoUrl) && !isExternalVideoUrl(l.videoUrl),
+    isBlocked: l.isBlocked,
+  }),
   homework: (h) => ({
     type: 'homework', id: h.id, key: `homework:${h.id}`, title: h.title, description: h.description ?? '', due: h.deadline, max: h.maxScore,
     requirements: h.requirements, accept: h.accept.map((e) => `.${e}`), answerFormats: homeworkFormats(h),

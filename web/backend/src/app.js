@@ -47,9 +47,12 @@ export function createApp({ prisma, config }) {
     })
   }
 
-  // Для загрузки фото профиля и файлов ДЗ свой, больший лимит тела (парсятся в самих маршрутах после authenticate)
+  // Для загрузки фото профиля, файлов ДЗ и видео урока свой лимит тела (парсятся в самих маршрутах после authenticate)
   const jsonParser = express.json({ limit: config.bodyLimit })
-  const ownBodyLimit = (path) => path === '/api/auth/me/avatar' || /^\/api\/homeworks\/\d+\/(attachments|submission)$/.test(path)
+  const ownBodyLimit = (path) =>
+    path === '/api/auth/me/avatar' ||
+    /^\/api\/homeworks\/\d+\/(attachments|submission)$/.test(path) ||
+    /^\/api\/teacher\/lessons\/\d+\/video$/.test(path)
   app.use((req, res, next) => (ownBodyLimit(req.path) ? next() : jsonParser(req, res, next)))
   app.use(cookieParser())
 
@@ -74,7 +77,7 @@ export function createApp({ prisma, config }) {
   const uploadLimit = ipRateLimit(config.uploadRateLimit)
   app.use('/api/auth', ipRateLimit(config.authRateLimit))
   app.use('/api/auth', createAuthRouter({ config, authService, tokens, authenticate }))
-  app.use('/api/teacher', createTeacherRouter({ prisma, authenticate, requireRole, requireApproved }))
+  app.use('/api/teacher', createTeacherRouter({ prisma, config, authenticate, requireRole, requireApproved, uploadLimit }))
   app.use('/api/admin', createAdminRouter({ prisma, tokens, authenticate, requireRole }))
   app.use('/api', createStudentRouter({ prisma, config, authenticate, requireRole, uploadLimit }))
   app.use('/api', createAttachmentsRouter({ prisma, config, authenticate, requireRole, uploadLimit }))

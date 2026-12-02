@@ -375,6 +375,36 @@ export default function TeacherDataProvider({ children }) {
     [patchCourseDetail],
   )
 
+  const applyLessonItem = useCallback(
+    (courseId, lessonId, updated) => {
+      patchCourseDetail(courseId, (course) => ({
+        ...course,
+        modules: course.modules.map((m) => ({
+          ...m,
+          items: m.items.map((item) => (item.type === 'lesson' && item.id === lessonId ? updated : item)),
+        })),
+      }))
+      return updated
+    },
+    [patchCourseDetail],
+  )
+
+  const uploadLessonVideo = useCallback(
+    async (courseId, lessonId, file, durationSeconds) => {
+      const updated = await teacherApi.uploadLessonVideo(lessonId, file, durationSeconds)
+      return applyLessonItem(courseId, lessonId, updated)
+    },
+    [applyLessonItem],
+  )
+
+  const removeLessonVideo = useCallback(
+    async (courseId, lessonId) => {
+      const updated = await teacherApi.removeLessonVideo(lessonId)
+      return applyLessonItem(courseId, lessonId, updated)
+    },
+    [applyLessonItem],
+  )
+
   const deleteItem = useCallback(
     async (courseId, itemType, itemId) => {
       await teacherApi.deleteItem(itemType, itemId)
@@ -548,6 +578,8 @@ export default function TeacherDataProvider({ children }) {
       updateItem,
       deleteItem,
       moveItem,
+      uploadLessonVideo,
+      removeLessonVideo,
       saveTest,
       acceptRequest,
       declineRequest,
@@ -575,6 +607,8 @@ export default function TeacherDataProvider({ children }) {
       updateItem,
       deleteItem,
       moveItem,
+      uploadLessonVideo,
+      removeLessonVideo,
       saveTest,
       acceptRequest,
       declineRequest,

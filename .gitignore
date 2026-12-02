@@ -18,3 +18,4 @@ coverage/
 
 # Локальные данные
 web/backend/data/
+web/backend/uploads/

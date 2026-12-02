@@ -74,6 +74,69 @@ export async function updateItem(type, itemId, patch) {
   return toTeacherItem(data.item)
 }
 
+export const MAX_LESSON_VIDEO_MB = 200
+export const LESSON_VIDEO_EXTENSIONS = ['mp4', 'webm']
+export const MAX_LESSON_VIDEO_BYTES = MAX_LESSON_VIDEO_MB * 1024 * 1024
+
+/** Длительность видео в секундах через HTMLVideoElement (для подстановки durationMin). */
+export function readVideoDurationSeconds(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const video = document.createElement('video')
+    video.preload = 'metadata'
+    video.onloadedmetadata = () => {
+      const seconds = video.duration
+      URL.revokeObjectURL(url)
+      if (!Number.isFinite(seconds) || seconds <= 0) {
+        reject(new Error('Не удалось определить длительность видео'))
+        return
+      }
+      resolve(seconds)
+    }
+    video.onerror = () => {
+      URL.revokeObjectURL(url)
+      reject(new Error('Не удалось прочитать видеофайл'))
+    }
+    video.src = url
+  })
+}
+
+export function validateLessonVideoFile(file) {
+  const name = file?.name ?? ''
+  const dot = name.lastIndexOf('.')
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : ''
+  if (!LESSON_VIDEO_EXTENSIONS.includes(ext)) {
+    return `Тип файла не поддерживается. Допустимы: ${LESSON_VIDEO_EXTENSIONS.join(', ')}`
+  }
+  if (!file.size) return 'Файл пустой'
+  if (file.size > MAX_LESSON_VIDEO_BYTES) return `Видео больше ${MAX_LESSON_VIDEO_MB} МБ`
+  return ''
+}
+
+/** Загружает видео урока; durationSeconds — из метаданных файла на клиенте. */
+export async function uploadLessonVideo(lessonId, file, durationSeconds) {
+  const problem = validateLessonVideoFile(file)
+  if (problem) {
+    const err = new Error(problem)
+    err.fields = { video: problem }
+    throw err
+  }
+  const params = new URLSearchParams()
+  if (file.name) params.set('name', file.name)
+  if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+    params.set('durationSeconds', String(Math.round(durationSeconds)))
+  }
+  const data = await api.putBinary(`/api/teacher/lessons/${lessonId}/video?${params}`, file, {
+    contentType: file.type || (file.name.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4'),
+  })
+  return toTeacherItem(data.item)
+}
+
+export async function removeLessonVideo(lessonId) {
+  const data = await api.delete(`/api/teacher/lessons/${lessonId}/video`)
+  return toTeacherItem(data.item)
+}
+
 export async function deleteItem(type, itemId) {
   const plural = TYPE_PLURAL[type]
   return api.delete(`/api/teacher/${plural}/${itemId}`)

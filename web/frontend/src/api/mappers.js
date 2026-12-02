@@ -159,6 +159,8 @@ export function toTeacherItem(item) {
     ...item,
     content: item.content ?? '',
     minutes: item.minutes ?? 15,
+    videoUrl: item.videoUrl ?? null,
+    hasUploadedVideo: Boolean(item.hasUploadedVideo),
   }
 }
 

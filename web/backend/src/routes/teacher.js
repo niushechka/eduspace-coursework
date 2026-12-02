@@ -1,8 +1,8 @@
 // Кабинет преподавателя: свои курсы, программа (модули, уроки, ДЗ, тесты, вопросы), студенты,
 // журнал, проверка работ, уведомления. Все маршруты — только одобренному преподавателю и только
 // для его собственных курсов (чужой курс = 404).
-import { Router } from 'express'
-import { badRequest, conflict, forbidden, notFound } from '../errors.js'
+import express, { Router } from 'express'
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.js'
 import { toId } from '../validation.js'
 import { requireManagedCourse } from '../services/access.js'
 import { courseInclude, COURSE_STATUS_LABEL, displayStatus, toCourseDto } from '../services/dto.js'
@@ -10,6 +10,14 @@ import {
   byOrder, itemDto, loadEditorTree, parseCourseFields, parseHomeworkFields, parseLessonFields, parseQuestion,
   parseTestFields, publishIssues, optString,
 } from '../services/editor.js'
+import {
+  deleteStoredLessonVideo,
+  MAX_VIDEO_MB,
+  minutesFromDurationSeconds,
+  parseLessonVideoBuffer,
+  saveLessonVideoFile,
+  VIDEO_EXTENSIONS,
+} from '../services/lessonVideo.js'
 import { createTeacherPeopleRouter } from './teacherPeople.js'
 
 const KINDS = {
@@ -24,9 +32,13 @@ const KINDS = {
   },
 }
 
-export function createTeacherRouter({ prisma, authenticate, requireRole, requireApproved }) {
+export function createTeacherRouter({ prisma, config, authenticate, requireRole, requireApproved, uploadLimit }) {
   const router = Router()
   router.use(authenticate, requireRole('teacher'), requireApproved)
+  const videoBody = express.raw({
+    type: () => true,
+    limit: config?.videoBodyLimit ?? '210mb',
+  })
 
   router.get('/ping', (req, res) => {
     res.json({ ok: true, message: 'Кабинет преподавателя доступен', user: req.user })
@@ -231,6 +243,10 @@ export function createTeacherRouter({ prisma, authenticate, requireRole, require
         const above = await prisma.submission.count({ where: { homeworkId: item.id, grade: { gt: data.maxScore } } })
         if (above > 0) throw conflict('Есть оценки выше нового максимума', { max: 'Уменьшить максимальный балл нельзя' }, 'GRADES_ABOVE_MAX')
       }
+      if (kind === 'lesson' && data.videoUrl !== undefined) {
+        // смена на внешнюю ссылку или очистка — удаляем загруженный файл с диска
+        await deleteStoredLessonVideo(config, item)
+      }
       const updated = await prisma[model].update({ where: { id: item.id }, data, ...(include ? { include } : {}) })
       res.json({ item: itemDto[kind](updated) })
     })
@@ -243,6 +259,7 @@ export function createTeacherRouter({ prisma, authenticate, requireRole, require
           : await prisma.submission.count({ where: { homeworkId: item.id } })
         if (work > 0) throw conflict('Студенты уже выполняли это задание — удалить его нельзя', undefined, 'ITEM_HAS_WORK')
       }
+      if (kind === 'lesson') await deleteStoredLessonVideo(config, item)
       await prisma[model].delete({ where: { id: item.id } })
       if (item.moduleId) await renumberModule(item.moduleId)
       res.status(204).end()
@@ -262,6 +279,52 @@ export function createTeacherRouter({ prisma, authenticate, requireRole, require
       res.json({ modules: await loadEditorTree(prisma, item.courseId) })
     })
   }
+
+  // ------------------------------------------------------------------ видео урока
+
+  const ownLesson = async (req) => {
+    const lesson = await ownedBy('lesson', toId(req.params.id), { course: true })
+    if (!lesson || lesson.course.teacherId !== req.user.id) throw notFound('Урок не найден')
+    return lesson
+  }
+
+  router.put('/lessons/:id/video', uploadLimit, videoBody, async (req, res) => {
+    const lesson = await ownLesson(req)
+    const name = typeof req.query.name === 'string' ? req.query.name : req.get('x-file-name') ?? ''
+    const parsed = parseLessonVideoBuffer(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), {
+      name,
+      contentType: req.get('content-type') ?? '',
+    })
+    if (config?.videoMaxBytes && parsed.size > config.videoMaxBytes) {
+      throw new HttpError(413, 'FILE_TOO_LARGE', `Видео больше ${MAX_VIDEO_MB} МБ`, {
+        video: `Максимальный размер — ${MAX_VIDEO_MB} МБ`,
+      })
+    }
+    const key = await saveLessonVideoFile(config, lesson.id, parsed)
+    const durationMin = minutesFromDurationSeconds(req.query.durationSeconds)
+    const updated = await prisma.lesson.update({
+      where: { id: lesson.id },
+      data: {
+        videoUrl: key,
+        ...(durationMin !== null ? { durationMin } : {}),
+      },
+    })
+    res.json({
+      item: itemDto.lesson(updated),
+      limits: { maxMb: MAX_VIDEO_MB, extensions: VIDEO_EXTENSIONS },
+    })
+  })
+
+  router.delete('/lessons/:id/video', async (req, res) => {
+    const lesson = await ownLesson(req)
+    await deleteStoredLessonVideo(config, lesson)
+    // длительность не сбрасываем — преподаватель может править её вручную
+    const updated = await prisma.lesson.update({
+      where: { id: lesson.id },
+      data: { videoUrl: null },
+    })
+    res.json({ item: itemDto.lesson(updated) })
+  })
 
   // ------------------------------------------------------------------ вопросы теста
 

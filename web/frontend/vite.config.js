@@ -11,7 +11,7 @@ export default defineConfig({
   server: {
     // dev без Docker: API (PORT=4000) проксируется на тот же origin, как это делает Nginx в Docker
     proxy: {
-      '/api': 'http://localhost:4000',
+      '/api': 'http://127.0.0.1:4000',
     },
   },
 })

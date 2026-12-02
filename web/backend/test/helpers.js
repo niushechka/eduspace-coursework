@@ -51,16 +51,21 @@ function createClient(baseUrl) {
   const client = {
     jar,
     /** Низкоуровневый запрос. Возвращает { status, body, headers, setCookies }. */
-    async request(method, path, { body, token, headers = {}, useCookies = true } = {}) {
+    async request(method, path, { body, token, headers = {}, useCookies = true, raw = false } = {}) {
       const h = { ...headers }
-      if (body !== undefined) h['content-type'] = 'application/json'
+      if (body !== undefined && !raw && !h['content-type'] && !h['Content-Type']) h['content-type'] = 'application/json'
       if (token) h.authorization = `Bearer ${token}`
       if (useCookies && jar.size > 0) h.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ')
+
+      let payload = body
+      if (body !== undefined && !raw) {
+        payload = typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)
+      }
 
       const res = await fetch(baseUrl + path, {
         method,
         headers: h,
-        body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+        body: payload === undefined ? undefined : payload,
       })
       const setCookies = res.headers.getSetCookie()
       for (const line of setCookies) {

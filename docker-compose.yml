@@ -62,6 +62,10 @@ services:
       SEED: ${SEED:-auto}
       # Демо-пользователи (пароль «password») в production создаются только при SEED_DEMO=true.
       SEED_DEMO: ${SEED_DEMO:-false}
+      # Каталог загруженных видео уроков (том lesson_videos).
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - lesson_videos:/app/uploads
     # Порт наружу не публикуется — только внутри сети (его проксирует Nginx).
     expose:
       - "4000"
@@ -127,3 +131,4 @@ networks:
 
 volumes:
   pgdata:
+  lesson_videos:

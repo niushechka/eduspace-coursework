@@ -1,4 +1,10 @@
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import {
+  LESSON_VIDEO_EXTENSIONS,
+  MAX_LESSON_VIDEO_MB,
+  readVideoDurationSeconds,
+  validateLessonVideoFile,
+} from '../../api/teacher'
 import AttachmentsEditor from '../../components/AttachmentsEditor'
 import Button from '../../components/Button'
 import Check from '../../components/Check'
@@ -37,7 +43,7 @@ export function SaveRow({ saved, saving = false, label = 'Сохранить' })
   )
 }
 
-export function LessonEditor({ item, readOnly, onSave, onDelete }) {
+export function LessonEditor({ item, readOnly, onSave, onDelete, onUploadVideo, onRemoveVideo }) {
   const [values, setValues] = useState({
     title: item.title ?? '',
     minutes: String(item.minutes ?? 15),
@@ -46,6 +52,12 @@ export function LessonEditor({ item, readOnly, onSave, onDelete }) {
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [videoBusy, setVideoBusy] = useState(false)
+  const [videoError, setVideoError] = useState('')
+  const [videoDone, setVideoDone] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const videoInputRef = useRef(null)
+  const videoHintId = useId()
 
   const setValue = (name) => (event) => {
     setValues((prev) => ({ ...prev, [name]: event.target.value }))
@@ -55,7 +67,7 @@ export function LessonEditor({ item, readOnly, onSave, onDelete }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
-    if (saving) return
+    if (saving || videoBusy) return
     const nextErrors = validateLesson(values)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
@@ -76,6 +88,64 @@ export function LessonEditor({ item, readOnly, onSave, onDelete }) {
     }
   }
 
+  const uploadVideo = async (list) => {
+    const file = Array.from(list ?? [])[0]
+    if (!file || readOnly || !onUploadVideo) return
+    const problem = validateLessonVideoFile(file)
+    if (problem) {
+      setVideoError(problem)
+      setVideoDone('')
+      return
+    }
+    setVideoBusy(true)
+    setVideoError('')
+    setVideoDone('')
+    try {
+      let durationSeconds
+      try {
+        durationSeconds = await readVideoDurationSeconds(file)
+      } catch {
+        durationSeconds = undefined
+      }
+      const updated = await onUploadVideo(file, durationSeconds)
+      if (updated?.minutes != null) {
+        setValues((prev) => ({ ...prev, minutes: String(updated.minutes) }))
+      }
+      setVideoDone(
+        durationSeconds
+          ? `Видео загружено, длительность урока: ${updated.minutes} мин`
+          : 'Видео загружено',
+      )
+      setSaved(false)
+    } catch (err) {
+      setVideoError(err?.fields?.video ?? err?.message ?? 'Не удалось загрузить видео')
+    } finally {
+      setVideoBusy(false)
+    }
+  }
+
+  const removeVideo = async () => {
+    if (readOnly || !onRemoveVideo || videoBusy) return
+    setVideoBusy(true)
+    setVideoError('')
+    setVideoDone('')
+    try {
+      await onRemoveVideo()
+      setVideoDone('Видео удалено. Длительность урока не изменена — при необходимости поправьте вручную.')
+      setSaved(false)
+    } catch (err) {
+      setVideoError(err?.message ?? 'Не удалось удалить видео')
+    } finally {
+      setVideoBusy(false)
+    }
+  }
+
+  const pickVideo = () => {
+    if (!readOnly && !videoBusy) videoInputRef.current?.click()
+  }
+
+  const hasVideo = Boolean(item.videoUrl)
+
   return (
     <form onSubmit={handleSubmit} noValidate>
       <EditorHead
@@ -85,7 +155,7 @@ export function LessonEditor({ item, readOnly, onSave, onDelete }) {
         deleteLabel="Удалить урок"
         onDelete={onDelete}
       />
-      <fieldset className="editor__set" disabled={readOnly || saving}>
+      <fieldset className="editor__set" disabled={readOnly || saving || videoBusy}>
         <div className="editor__row">
           <Field label="Название урока" value={values.title} onChange={setValue('title')} error={errors.title} />
           <Field
@@ -108,12 +178,106 @@ export function LessonEditor({ item, readOnly, onSave, onDelete }) {
           hint="Текст урока и примеры кода (блоки ```...```)."
         />
       </fieldset>
+
+      <section className="attach" aria-labelledby={`${videoHintId}-title`}>
+        <div className="attach__head">
+          <h3 className="attach__title" id={`${videoHintId}-title`}>
+            Видео урока
+          </h3>
+        </div>
+        <p className="attach__hint" id={videoHintId}>
+          Загрузите запись занятия (mp4 или webm), до {MAX_LESSON_VIDEO_MB} МБ.
+        </p>
+
+        {hasVideo ? (
+          <div className="attach__list">
+            <div className="attach__item">
+              <div className="attach__info">
+                <span className="attach__name">
+                  {item.hasUploadedVideo ? 'Загруженный файл' : 'Внешняя ссылка'}
+                </span>
+                <span className="attach__size">
+                  {item.hasUploadedVideo ? 'Студенты увидят плеер на странице урока' : item.videoUrl}
+                </span>
+              </div>
+              {!readOnly && (
+                <div className="attach__tools">
+                  <button type="button" className="attach__btn" onClick={pickVideo} disabled={videoBusy}>
+                    Заменить
+                  </button>
+                  <button type="button" className="attach__btn" onClick={removeVideo} disabled={videoBusy}>
+                    Удалить
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+          !readOnly && (
+            <div
+              className={dragging ? 'attach__drop attach__drop--on' : 'attach__drop'}
+              role="button"
+              tabIndex={0}
+              aria-label="Перетащите видео сюда или нажмите, чтобы выбрать файл"
+              aria-describedby={videoHintId}
+              aria-disabled={videoBusy}
+              onClick={pickVideo}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  pickVideo()
+                }
+              }}
+              onDragOver={(event) => {
+                event.preventDefault()
+                setDragging(true)
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault()
+                setDragging(false)
+                uploadVideo(event.dataTransfer.files)
+              }}
+            >
+              <div className="attach__drop-title">{videoBusy ? 'Загружаем видео…' : 'Перетащите видео сюда'}</div>
+              <div className="attach__drop-sub">или нажмите, чтобы выбрать файл ({LESSON_VIDEO_EXTENSIONS.join(', ')})</div>
+            </div>
+          )
+        )}
+
+        {!readOnly && (
+          <input
+            ref={videoInputRef}
+            type="file"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="visually-hidden"
+            accept={LESSON_VIDEO_EXTENSIONS.map((ext) => `.${ext}`).join(',')}
+            onChange={(event) => {
+              uploadVideo(event.target.files)
+              event.target.value = ''
+            }}
+          />
+        )}
+
+        {videoDone && (
+          <p className="attach__done" role="status">
+            {videoDone}
+          </p>
+        )}
+        {videoError && (
+          <p className="attach__error" role="alert">
+            {videoError}
+          </p>
+        )}
+      </section>
+
       {errors.form && (
         <p className="editor__error" role="alert">
           {errors.form}
         </p>
       )}
-      {!readOnly && <SaveRow saved={saved} saving={saving} />}
+      {!readOnly && <SaveRow saved={saved} saving={saving || videoBusy} />}
     </form>
   )
 }

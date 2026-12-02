@@ -24,7 +24,9 @@ COPY package.json ./
 COPY prisma ./prisma
 COPY src ./src
 COPY docker-entrypoint.sh ./
-RUN chmod +x docker-entrypoint.sh && chown -R node:node /app
+RUN mkdir -p /app/uploads/lessons \
+ && chmod +x docker-entrypoint.sh \
+ && chown -R node:node /app
 # Запуск не от root
 USER node
 EXPOSE 4000

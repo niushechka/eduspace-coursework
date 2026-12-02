@@ -71,6 +71,10 @@ export function loadConfig(overrides = {}) {
     avatarMaxBytes: toInt(env.AVATAR_MAX_BYTES, 300 * 1024),
     // Файлы ДЗ (base64 в JSON): лимит тела только для маршрутов загрузки; сам файл — до 10 МБ (services/files.js)
     attachmentBodyLimit: env.ATTACHMENT_BODY_LIMIT ?? '15mb',
+    // Видео уроков: каталог на диске и лимит сырого тела PUT /api/teacher/lessons/:id/video
+    uploadDir: env.UPLOAD_DIR ?? 'uploads',
+    videoBodyLimit: env.VIDEO_BODY_LIMIT ?? '210mb',
+    videoMaxBytes: toInt(env.VIDEO_MAX_BYTES, 200 * 1024 * 1024),
 
     jwt: {
       accessSecret: resolveSecret('JWT_ACCESS_SECRET', env.JWT_ACCESS_SECRET, isProduction, warnings),

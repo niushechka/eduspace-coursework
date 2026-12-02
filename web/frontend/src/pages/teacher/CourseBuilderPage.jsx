@@ -34,6 +34,8 @@ export default function CourseBuilderPage() {
     setCourseStatus,
     updateItem,
     deleteItem,
+    uploadLessonVideo,
+    removeLessonVideo,
     saveTest,
   } = useTeacherData()
   const { categoryItems } = useCatalog()
@@ -155,7 +157,14 @@ export default function CourseBuilderPage() {
 
   let editor = null
   if (selected?.type === 'lesson') {
-    editor = <LessonEditor key={itemKeyOf(selected)} {...editorProps} />
+    editor = (
+      <LessonEditor
+        key={itemKeyOf(selected)}
+        {...editorProps}
+        onUploadVideo={(file, durationSeconds) => uploadLessonVideo(course.id, selected.id, file, durationSeconds)}
+        onRemoveVideo={() => removeLessonVideo(course.id, selected.id)}
+      />
+    )
   } else if (selected?.type === 'test') {
     editor = (
       <TestEditor

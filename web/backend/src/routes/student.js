@@ -15,7 +15,12 @@ import {
   lastSubmission, loadStructure, loadStudentState, syncCompletion, toUiSubmissionStatus, SUBMISSION_STATUS_LABEL,
 } from '../services/curriculum.js'
 import { courseInclude, toCourseDto } from '../services/dto.js'
-import { MAX_FILES, MAX_FILE_MB, parseUploadedFiles, toAttachmentDto } from '../services/files.js'
+import { contentDisposition, MAX_FILES, MAX_FILE_MB, parseUploadedFiles, toAttachmentDto } from '../services/files.js'
+import {
+  isStoredLessonVideo,
+  publicVideoUrl,
+  readStoredLessonVideo,
+} from '../services/lessonVideo.js'
 import { fullName, notify, toNotificationDto } from '../services/notifications.js'
 import { INVALID_REASON, INVALID_STATUS_LABEL, INVALIDATING_TYPES, VIOLATION_TYPES, normalizeViolationType } from '../services/scoring.js'
 import { submissionInclude, toSubmissionDto } from '../services/submissions.js'
@@ -239,7 +244,8 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
       title: lesson.title,
       content: lesson.content ?? '',
       minutes: lesson.durationMin,
-      videoUrl: lesson.videoUrl,
+      videoUrl: publicVideoUrl(lesson),
+      hasUploadedVideo: isStoredLessonVideo(lesson.videoUrl),
       isBlocked: lesson.isBlocked,
     }
     if (req.user.role !== 'student') {
@@ -256,6 +262,35 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
       next: link(structure.items[index + 1]),
       progress: courseProgress(structure, state),
     })
+  })
+
+  /** Отдача загруженного видео урока (только для записанных / владельца / админа). */
+  router.get('/lessons/:id/video', ...anyRole, async (req, res) => {
+    const id = toId(req.params.id)
+    const lesson = id && (await prisma.lesson.findUnique({ where: { id }, include: { course: true } }))
+    if (!lesson || !isStoredLessonVideo(lesson.videoUrl)) throw notFound('Видео не найдено')
+    if (req.user.role === 'student') {
+      await accessItem(req.user.id, lesson.courseId, 'lesson', id)
+    } else {
+      await requireCourseAccess(prisma, req.user, lesson.course)
+    }
+    let file
+    try {
+      file = await readStoredLessonVideo(config, lesson)
+    } catch (err) {
+      if (err?.code === 'ENOENT') throw notFound('Видео не найдено')
+      throw err
+    }
+    if (!file) throw notFound('Видео не найдено')
+    res.set({
+      'Content-Type': file.mimeType,
+      'Content-Length': String(file.data.length),
+      'Content-Disposition': contentDisposition('inline', file.name),
+      'Accept-Ranges': 'none',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    })
+    res.end(file.data)
   })
 
   router.post('/lessons/:id/progress', ...student, async (req, res) => {
