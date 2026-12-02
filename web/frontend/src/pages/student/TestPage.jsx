@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import * as attemptsApi from '../../api/attempts'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import Eyebrow from '../../components/Eyebrow'
+import LearningCourseSwitcher from '../../components/LearningCourseSwitcher'
+import LearningShell from '../../components/LearningShell'
 import PageHeader from '../../components/PageHeader'
+import ProgressBar from '../../components/ProgressBar'
 import SectionTitle from '../../components/SectionTitle'
 import StudentLayout from '../../components/StudentLayout'
 import Table from '../../components/Table'
 import Tag from '../../components/Tag'
 import { useStudentData } from '../../context/useStudentData'
 import { formatClock, plural } from '../../utils/format'
-import { continuePath, flattenModules, itemPath } from '../../utils/learning'
+import { continuePath, flattenModules, itemExecutePath, itemPath } from '../../utils/learning'
 import { formatAway, formatClockTime, formatDateTime, isInvalidating, violationLabel } from '../../utils/proctoring'
 import NotFoundPage from '../NotFoundPage'
 import AttemptReview from './AttemptReview'
+import CourseTree from './CourseTree'
 import TestRulesDialog from './TestRulesDialog'
 import TestRunner from './TestRunner'
 import './TestPage.css'
@@ -31,10 +35,19 @@ const scoreLine = (attempt) =>
 
 export default function TestPage() {
   const { courseId, testId } = useParams()
-  return <TestScreen key={`${courseId}/${testId}`} courseId={courseId} testId={testId} />
+  const { pathname } = useLocation()
+  const execute = /\/take\/?$/.test(pathname)
+  return (
+    <TestScreen
+      key={`${courseId}/${testId}/${execute ? 'take' : 'preview'}`}
+      courseId={courseId}
+      testId={testId}
+      execute={execute}
+    />
+  )
 }
 
-function TestScreen({ courseId, testId }) {
+function TestScreen({ courseId, testId, execute }) {
   const { loadCourseDetail, reload: reloadStudent } = useStudentData()
   const numCourseId = /^\d+$/.test(String(courseId ?? '')) ? Number(courseId) : null
   const numTestId = /^\d+$/.test(String(testId ?? '')) ? Number(testId) : null
@@ -92,6 +105,13 @@ function TestScreen({ courseId, testId }) {
   if (!requestKey) return <NotFoundPage />
 
   if (state.key !== requestKey) {
+    if (!execute) {
+      return (
+        <div className="route-loading" role="status">
+          Загружаем тест…
+        </div>
+      )
+    }
     return (
       <StudentLayout>
         <p role="status">Загружаем тест…</p>
@@ -103,6 +123,24 @@ function TestScreen({ courseId, testId }) {
   if (state.courseError?.status === 404 || state.testError?.status === 404) return <NotFoundPage />
 
   if (state.courseError?.code === 'COURSE_BLOCKED' || state.testError?.code === 'COURSE_BLOCKED') {
+    if (!execute) {
+      return (
+        <LearningShell>
+          <header className="player__bar">
+            <Link to="/my-courses" className="player__back">
+              ← К курсам
+            </Link>
+          </header>
+          <main className="player__main">
+            <div className="lesson-locked">
+              <h1 className="lesson__title">Курс заблокирован</h1>
+              <p className="lesson-locked__text">Доступ к материалам курса временно ограничен администратором.</p>
+              <Button to="/my-courses">К моим курсам</Button>
+            </div>
+          </main>
+        </LearningShell>
+      )
+    }
     return (
       <StudentLayout>
         <Card>
@@ -115,6 +153,21 @@ function TestScreen({ courseId, testId }) {
 
   if ((state.courseError || state.testError) && state.testError?.code !== 'MODULE_LOCKED') {
     const err = state.testError ?? state.courseError
+    if (!execute) {
+      return (
+        <LearningShell>
+          <main className="player__main">
+            <div className="lesson-locked">
+              <h1 className="lesson__title">Не удалось загрузить тест</h1>
+              <p className="lesson-locked__text">{err?.message ?? 'Попробуйте обновить страницу.'}</p>
+              <Button kind="secondary" onClick={loadAll}>
+                Повторить
+              </Button>
+            </div>
+          </main>
+        </LearningShell>
+      )
+    }
     return (
       <StudentLayout>
         <Card>
@@ -152,6 +205,135 @@ function TestScreen({ courseId, testId }) {
   const passCount = questionsCount ? Math.ceil((passingScore / 100) * questionsCount) : null
   // зачтённый тест повторно пройти нельзя
   const canStart = !passed && !locked && questionsCount > 0 && (Boolean(inProgress) || left > 0)
+
+  const progress = courseView?.progress ?? { done: 0, total: 0, percent: 0 }
+  const prev = itemIndex > 0 ? flat[itemIndex - 1] : null
+  const nextItem = itemIndex >= 0 ? flat[itemIndex + 1] ?? null : null
+  const nextLocked = Boolean(nextItem?.locked || nextItem?.status === 'locked')
+  const executePath = itemExecutePath(numCourseId, { type: 'test', id: numTestId })
+  const description = String(test.description ?? '').trim()
+
+  if (!execute) {
+    const meta = [
+      { label: 'Вопросов', value: questionsCount || '—' },
+      { label: 'Время', value: `${timeLimitMin} минут` },
+      {
+        label: 'Проходной балл',
+        value: passCount ? `${passCount} из ${questionsCount} (${passingScore}%)` : `${passingScore}%`,
+      },
+      { label: 'Попытки', value: `использовано ${used} из ${maxAttempts}` },
+    ]
+
+    const cta = passed ? (
+      <p className="learning-note">Тест пройден. Повторное прохождение недоступно.</p>
+    ) : locked ? (
+      <p className="learning-note">Модуль пока закрыт: завершите предыдущие уроки и тесты.</p>
+    ) : questionsCount === 0 ? (
+      <p className="learning-note">Вопросы к этому тесту ещё не опубликованы.</p>
+    ) : left === 0 && !inProgress ? (
+      <p className="learning-note">Все попытки использованы.</p>
+    ) : (
+      <Button to={executePath}>
+        {inProgress ? 'Продолжить выполнение теста' : 'Перейти к выполнению теста'}
+      </Button>
+    )
+
+    return (
+      <LearningShell>
+        <header className="player__bar">
+          <LearningCourseSwitcher courseId={numCourseId} title={course.title} />
+          <div className="player__progress">
+            <Eyebrow color="var(--footer-text)">
+              {progress.done} из {progress.total}
+            </Eyebrow>
+            <ProgressBar
+              value={progress.percent}
+              dark
+              height={8}
+              label={`Прогресс по курсу «${course.title}»`}
+            />
+            <Eyebrow color="var(--pal)">{progress.percent}%</Eyebrow>
+          </div>
+        </header>
+
+        <div className="player__body">
+          <aside className="player__aside">
+            <CourseTree courseId={numCourseId} modules={modules} activeKey={`test:${numTestId}`} />
+          </aside>
+
+          <main className="player__main">
+            {locked ? (
+              <div className="lesson-locked">
+                <Eyebrow>{treeItem?.moduleTitle ?? 'Модуль'}</Eyebrow>
+                <h1 className="lesson__title">Тест пока закрыт</h1>
+                <p className="lesson-locked__text">
+                  Модули открываются по порядку: сначала пройдите все уроки и тесты предыдущего модуля.
+                </p>
+                <Button to={continuePath(numCourseId, courseView)}>Перейти к текущему уроку</Button>
+              </div>
+            ) : (
+              <>
+                <Eyebrow>
+                  {treeItem?.moduleTitle ?? test.moduleTitle ?? 'Модуль'} · Тест
+                  {passed ? ' · зачтён' : ''}
+                </Eyebrow>
+                <h1 className="lesson__title">{test.title}</h1>
+
+                <dl className="learning-meta">
+                  {meta.map((item) => (
+                    <div key={item.label} className="learning-meta__item">
+                      <dt>
+                        <Eyebrow>{item.label}</Eyebrow>
+                      </dt>
+                      <dd>{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                {description ? (
+                  <div className="lesson__text">
+                    <p>{description}</p>
+                  </div>
+                ) : (
+                  <p className="learning-note">
+                    После перехода к выполнению откроются правила и таймер. Подробный разбор ответов
+                    появится после зачтённой попытки.
+                  </p>
+                )}
+
+                {inProgress && (
+                  <p className="learning-note">У вас есть незавершённая попытка — можно продолжить.</p>
+                )}
+
+                <div className="learning-cta">{cta}</div>
+
+                <div className="lesson__nav">
+                  {prev ? (
+                    <Button kind="secondary" to={itemPath(numCourseId, prev)}>
+                      ← {prev.title}
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
+                  <div className="lesson__next">
+                    {nextItem && !nextLocked ? (
+                      <Button kind="dark" to={itemPath(numCourseId, nextItem)}>
+                        Далее: {nextItem.title} →
+                      </Button>
+                    ) : nextItem ? (
+                      <span className="lesson__hint">
+                        Следующий модуль откроется после уроков и тестов текущего модуля
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </>
+            )}
+          </main>
+        </div>
+      </LearningShell>
+    )
+  }
 
   const handleStart = async () => {
     if (starting) return
@@ -234,12 +416,13 @@ function TestScreen({ courseId, testId }) {
 
   const breadcrumb = (
     <nav className="crumbs" aria-label="Навигация по разделам">
+      <Link to={itemPath(numCourseId, { type: 'test', id: numTestId })}>К описанию</Link>
+      {' / '}
       <Link to="/tests">Тесты</Link> / {course.title} / {treeItem?.moduleTitle ?? ''}
     </nav>
   )
 
-  const next = itemIndex >= 0 ? flat[itemIndex + 1] ?? null : null
-  const nextOpen = next && !next.locked && next.status !== 'locked' ? next : null
+  const nextOpen = nextItem && !nextLocked ? nextItem : null
 
   const completion = (attempt, violations = [], { last = false } = {}) => {
     const invalid = Boolean(attempt.invalid)

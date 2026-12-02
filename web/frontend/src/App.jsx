@@ -54,7 +54,9 @@ export default function App() {
       <Route path="/courses/:courseId" element={guard(<CourseRedirect />)} />
       <Route path="/courses/:courseId/lessons/:lessonId" element={guard(<LessonPage />)} />
       <Route path="/courses/:courseId/tests/:testId" element={guard(<TestPage />)} />
+      <Route path="/courses/:courseId/tests/:testId/take" element={guard(<TestPage />)} />
       <Route path="/courses/:courseId/homework/:hwId" element={guard(<HomeworkPage />)} />
+      <Route path="/courses/:courseId/homework/:hwId/submit" element={guard(<HomeworkPage />)} />
       <Route path="/tests" element={guard(<TestsPage />)} />
       <Route path="/homework" element={guard(<HomeworkListPage />)} />
       {/* Профиль: один адрес для всех ролей, каркас кабинета выбирается по роли */}

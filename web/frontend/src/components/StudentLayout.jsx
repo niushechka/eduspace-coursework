@@ -4,11 +4,11 @@ import { useStudentData } from '../context/useStudentData'
 import { useStudentSearchIndex } from '../hooks/useCabinetSearchIndex'
 import CabinetLayout from './CabinetLayout'
 
-const startsWithAny = (pathname, prefixes) =>
-  prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))
-
 const inCourse = (pathname, segment) =>
   new RegExp(`^/courses/[^/]+/${segment}(/|$)`).test(pathname)
+
+const isTestTake = (pathname) => /^\/courses\/[^/]+\/tests\/[^/]+\/take\/?$/.test(pathname)
+const isHwSubmit = (pathname) => /^\/courses\/[^/]+\/homework\/[^/]+\/submit\/?$/.test(pathname)
 
 /** Кабинет студента: общий каркас с меню роли «Студент». */
 export default function StudentLayout({ bare = false, children }) {
@@ -20,25 +20,25 @@ export default function StudentLayout({ bare = false, children }) {
   const menu = [
     { label: 'Главная', to: '/dashboard' },
     {
-      label: 'Каталог курсов',
-      to: '/catalog',
-      isActive: (p) => startsWithAny(p, ['/catalog', '/my-courses']),
-    },
-    {
       label: 'Обучение',
       to: '/learning',
-      isActive: (p) => p === '/learning' || inCourse(p, 'lessons'),
+      // превью теста/ДЗ в программе курса — тоже «Обучение»; /take и /submit — разделы Тесты/ДЗ
+      isActive: (p) =>
+        p === '/learning' ||
+        inCourse(p, 'lessons') ||
+        (inCourse(p, 'tests') && !isTestTake(p)) ||
+        (inCourse(p, 'homework') && !isHwSubmit(p)),
     },
     {
       label: 'Тесты',
       to: '/tests',
-      isActive: (p) => p === '/tests' || inCourse(p, 'tests'),
+      isActive: (p) => p === '/tests' || isTestTake(p),
     },
     {
       label: 'Домашние задания',
       to: '/homework',
       count: data.dashboard?.stats?.pendingHomework ?? 0,
-      isActive: (p) => p === '/homework' || inCourse(p, 'homework'),
+      isActive: (p) => p === '/homework' || isHwSubmit(p),
     },
   ]
 

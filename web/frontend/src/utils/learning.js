@@ -2,9 +2,68 @@
 
 const typeSegment = { lesson: 'lessons', test: 'tests', homework: 'homework' }
 
-/** Ссылка на элемент курса (урок, тест или ДЗ). */
+const PREFERRED_COURSE_PREFIX = 'eduspace.learning.preferredCourse.'
+
+function preferredCourseKey(userId) {
+  if (userId == null || userId === '') return null
+  return PREFERRED_COURSE_PREFIX + userId
+}
+
+/** Последний выбранный курс в «Обучении» (по пользователю). */
+export function getPreferredLearningCourseId(userId) {
+  const key = preferredCourseKey(userId)
+  if (!key || typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (raw == null || raw === '') return null
+    const id = Number(raw)
+    return Number.isFinite(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
+/** Запомнить курс, чтобы пункт «Обучение» открывал его снова. */
+export function setPreferredLearningCourseId(userId, courseId) {
+  const key = preferredCourseKey(userId)
+  if (!key || courseId == null || courseId === '') return
+  const id = Number(courseId)
+  if (!Number.isFinite(id)) return
+  try {
+    window.localStorage.setItem(key, String(id))
+  } catch {
+    // localStorage недоступен — запоминание только в рамках сессии не требуется
+  }
+}
+
+/** Сбросить запомненный курс (отписка, блокировка и т.п.). */
+export function clearPreferredLearningCourseId(userId) {
+  const key = preferredCourseKey(userId)
+  if (!key || typeof window === 'undefined') return
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // ignore
+  }
+}
+
+function enrolledLearningEntries(courses = []) {
+  return courses.filter(
+    (entry) => entry.enrollment?.uiStatus === 'enrolled' && entry.course?.status !== 'blocked',
+  )
+}
+
+/** Ссылка на элемент курса (урок, тест или ДЗ) — для теста/ДЗ это страница с описанием. */
 export function itemPath(courseId, item) {
   return `/courses/${courseId}/${typeSegment[item.type]}/${item.id}`
+}
+
+/** Ссылка на выполнение теста или сдачу ДЗ (после превью). */
+export function itemExecutePath(courseId, item) {
+  const base = itemPath(courseId, item)
+  if (item.type === 'test') return `${base}/take`
+  if (item.type === 'homework') return `${base}/submit`
+  return base
 }
 
 /** Плоский список элементов из структуры курса (modules). */
@@ -27,15 +86,31 @@ export function continuePath(courseId, courseView) {
   return first ? itemPath(courseId, first) : '/my-courses'
 }
 
-/** Целевой курс для пункта меню «Обучение». */
-export function learningTarget(courses = []) {
-  const enrolled = courses.filter((entry) => entry.enrollment?.uiStatus === 'enrolled' && entry.course?.status !== 'blocked')
-  const active = enrolled.find((entry) => entry.current) ?? enrolled[0]
-  if (!active) return null
-  if (active.current) {
-    return { course: active.course, path: itemPath(active.course.id, active.current) }
+/** Точка входа в обучение по записи студента (текущий шаг или страница курса). */
+export function courseLearningPath(entry) {
+  if (!entry?.course?.id) return '/my-courses'
+  if (entry.current) return itemPath(entry.course.id, entry.current)
+  return `/courses/${entry.course.id}`
+}
+
+/**
+ * Целевой курс для пункта меню «Обучение».
+ * preferredCourseId — запомненный выбор; если курс ещё enrolled, он приоритетнее.
+ */
+export function learningTarget(courses = [], preferredCourseId = null) {
+  const enrolled = enrolledLearningEntries(courses)
+  if (enrolled.length === 0) return null
+
+  const preferred =
+    preferredCourseId != null
+      ? enrolled.find((entry) => Number(entry.course?.id) === Number(preferredCourseId))
+      : null
+  const active = preferred ?? enrolled.find((entry) => entry.current) ?? enrolled[0]
+  return {
+    course: active.course,
+    path: courseLearningPath(active),
+    preferredValid: preferredCourseId == null || preferred != null,
   }
-  return { course: active.course, path: `/courses/${active.course.id}` }
 }
 
 // ---------- Домашние задания ----------

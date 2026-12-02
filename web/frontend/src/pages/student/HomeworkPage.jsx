@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useState } from 'react'
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { downloadAttachment, fileToDataUrl } from '../../api/attachments'
 import * as studentApi from '../../api/student'
 import Avatar from '../../components/Avatar'
@@ -8,24 +8,44 @@ import Card from '../../components/Card'
 import Eyebrow from '../../components/Eyebrow'
 import Field from '../../components/Field'
 import HomeworkMaterials from '../../components/HomeworkMaterials'
+import LearningCourseSwitcher from '../../components/LearningCourseSwitcher'
+import LearningShell from '../../components/LearningShell'
 import PageHeader from '../../components/PageHeader'
+import ProgressBar from '../../components/ProgressBar'
 import SectionTitle from '../../components/SectionTitle'
 import StudentLayout from '../../components/StudentLayout'
 import Tag from '../../components/Tag'
 import { useStudentData } from '../../context/useStudentData'
 import { TEXT_FIELD, describeFileFormats, formatExtensions, normalizeFormats } from '../../utils/answerFormats'
 import { formatSize } from '../../utils/format'
-import { continuePath, flattenModules, formatDeadline, hwStatusMeta } from '../../utils/learning'
+import {
+  continuePath,
+  flattenModules,
+  formatDeadline,
+  hwStatusMeta,
+  itemExecutePath,
+  itemPath,
+} from '../../utils/learning'
 import { formatDateTime } from '../../utils/proctoring'
 import NotFoundPage from '../NotFoundPage'
+import CourseTree from './CourseTree'
 import './HomeworkPage.css'
 
 export default function HomeworkPage() {
   const { courseId, hwId } = useParams()
-  return <HomeworkScreen key={`${courseId}/${hwId}`} courseId={courseId} hwId={hwId} />
+  const { pathname } = useLocation()
+  const execute = /\/submit\/?$/.test(pathname)
+  return (
+    <HomeworkScreen
+      key={`${courseId}/${hwId}/${execute ? 'submit' : 'preview'}`}
+      courseId={courseId}
+      hwId={hwId}
+      execute={execute}
+    />
+  )
 }
 
-function HomeworkScreen({ courseId, hwId }) {
+function HomeworkScreen({ courseId, hwId, execute }) {
   const { loadCourseDetail, reload: reloadStudent } = useStudentData()
   const inputId = useId()
 
@@ -87,6 +107,13 @@ function HomeworkScreen({ courseId, hwId }) {
   if (!requestKey) return <NotFoundPage />
 
   if (state.key !== requestKey) {
+    if (!execute) {
+      return (
+        <div className="route-loading" role="status">
+          Загружаем задание…
+        </div>
+      )
+    }
     return (
       <StudentLayout>
         <p role="status">Загружаем задание…</p>
@@ -98,6 +125,24 @@ function HomeworkScreen({ courseId, hwId }) {
   if (state.courseError?.status === 404 || state.hwError?.status === 404) return <NotFoundPage />
 
   if (state.courseError?.code === 'COURSE_BLOCKED' || state.hwError?.code === 'COURSE_BLOCKED') {
+    if (!execute) {
+      return (
+        <LearningShell>
+          <header className="player__bar">
+            <Link to="/my-courses" className="player__back">
+              ← К курсам
+            </Link>
+          </header>
+          <main className="player__main">
+            <div className="lesson-locked">
+              <h1 className="lesson__title">Курс заблокирован</h1>
+              <p className="lesson-locked__text">Доступ к материалам курса временно ограничен администратором.</p>
+              <Button to="/my-courses">К моим курсам</Button>
+            </div>
+          </main>
+        </LearningShell>
+      )
+    }
     return (
       <StudentLayout>
         <Card>
@@ -110,6 +155,21 @@ function HomeworkScreen({ courseId, hwId }) {
 
   if ((state.courseError || state.hwError) && state.hwError?.code !== 'MODULE_LOCKED') {
     const err = state.hwError ?? state.courseError
+    if (!execute) {
+      return (
+        <LearningShell>
+          <main className="player__main">
+            <div className="lesson-locked">
+              <h1 className="lesson__title">Не удалось загрузить задание</h1>
+              <p className="lesson-locked__text">{err?.message ?? 'Попробуйте обновить страницу.'}</p>
+              <Button kind="secondary" onClick={loadAll}>
+                Повторить
+              </Button>
+            </div>
+          </main>
+        </LearningShell>
+      )
+    }
     return (
       <StudentLayout>
         <Card>
@@ -126,7 +186,9 @@ function HomeworkScreen({ courseId, hwId }) {
   const hwData = state.hwData
   const course = courseView?.course
   const modules = courseView?.modules ?? []
-  const treeItem = flattenModules(modules).find((i) => i.type === 'homework' && i.id === numHwId)
+  const flat = flattenModules(modules)
+  const itemIndex = flat.findIndex((i) => i.type === 'homework' && i.id === numHwId)
+  const treeItem = itemIndex >= 0 ? flat[itemIndex] : null
 
   if (!course || (!hwData && !treeItem)) return <NotFoundPage />
 
@@ -146,6 +208,134 @@ function HomeworkScreen({ courseId, hwId }) {
   const acceptList = homework.accept ?? formatExtensions(formats)
   const allowFile = acceptList.length > 0
   const fileTypesText = describeFileFormats(formats, acceptList).join('; ')
+
+  const progress = courseView?.progress ?? { done: 0, total: 0, percent: 0 }
+  const prev = itemIndex > 0 ? flat[itemIndex - 1] : null
+  const nextItem = itemIndex >= 0 ? flat[itemIndex + 1] ?? null : null
+  const nextLocked = Boolean(nextItem?.locked || nextItem?.status === 'locked')
+  const executePath = itemExecutePath(numCourseId, { type: 'homework', id: numHwId })
+  const requirements = homework.requirements ?? []
+  const formatParts = [
+    allowText && 'Ответ текстом в поле',
+    allowFile && `${fileTypesText}; до ${maxSizeMb} МБ на файл`,
+  ].filter(Boolean)
+
+  if (!execute) {
+    const previewMeta = [
+      { label: 'Срок сдачи', value: formatDeadline(homework.due) },
+      { label: 'Максимум', value: `${homework.max} баллов` },
+      { label: 'Формат ответа', value: formatParts.join('; ') || '—' },
+      { label: 'Статус', value: locked ? 'Закрыто' : meta.label },
+    ]
+
+    const cta = locked ? (
+      <p className="learning-note">
+        Задание откроется вместе с модулем. Сначала пройдите уроки и тесты предыдущих модулей.
+      </p>
+    ) : accepted ? (
+      <>
+        <p className="learning-note">Преподаватель принял задание — повторная отправка не нужна.</p>
+        <Button kind="secondary" to={executePath}>
+          Посмотреть отправку
+        </Button>
+      </>
+    ) : (
+      <Button to={executePath}>Перейти к выполнению задания</Button>
+    )
+
+    return (
+      <LearningShell>
+        <header className="player__bar">
+          <LearningCourseSwitcher courseId={numCourseId} title={course.title} />
+          <div className="player__progress">
+            <Eyebrow color="var(--footer-text)">
+              {progress.done} из {progress.total}
+            </Eyebrow>
+            <ProgressBar
+              value={progress.percent}
+              dark
+              height={8}
+              label={`Прогресс по курсу «${course.title}»`}
+            />
+            <Eyebrow color="var(--pal)">{progress.percent}%</Eyebrow>
+          </div>
+        </header>
+
+        <div className="player__body">
+          <aside className="player__aside">
+            <CourseTree courseId={numCourseId} modules={modules} activeKey={`homework:${numHwId}`} />
+          </aside>
+
+          <main className="player__main">
+            {locked ? (
+              <div className="lesson-locked">
+                <Eyebrow>{treeItem?.moduleTitle ?? 'Модуль'}</Eyebrow>
+                <h1 className="lesson__title">Задание пока закрыто</h1>
+                <p className="lesson-locked__text">
+                  Модули открываются по порядку: сначала пройдите все уроки и тесты предыдущего модуля.
+                </p>
+                <Button to={continuePath(numCourseId, courseView)}>Перейти к текущему уроку</Button>
+              </div>
+            ) : (
+              <>
+                <Eyebrow>
+                  {homework.moduleTitle ?? treeItem?.moduleTitle ?? 'Модуль'} · Домашнее задание
+                </Eyebrow>
+                <h1 className="lesson__title">{homework.title}</h1>
+
+                <dl className="learning-meta">
+                  {previewMeta.map((item) => (
+                    <div key={item.label} className="learning-meta__item">
+                      <dt>
+                        <Eyebrow>{item.label}</Eyebrow>
+                      </dt>
+                      <dd>{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+
+                <div className="lesson__text">
+                  {homework.description ? <p>{homework.description}</p> : null}
+                  {requirements.length > 0 && (
+                    <ul>
+                      {requirements.map((text) => (
+                        <li key={text}>{text}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <HomeworkMaterials homeworkId={numHwId} items={materials} />
+
+                <div className="learning-cta">{cta}</div>
+
+                <div className="lesson__nav">
+                  {prev ? (
+                    <Button kind="secondary" to={itemPath(numCourseId, prev)}>
+                      ← {prev.title}
+                    </Button>
+                  ) : (
+                    <span />
+                  )}
+                  <div className="lesson__next">
+                    {nextItem && !nextLocked ? (
+                      <Button kind="dark" to={itemPath(numCourseId, nextItem)}>
+                        Далее: {nextItem.title} →
+                      </Button>
+                    ) : nextItem ? (
+                      <span className="lesson__hint">
+                        Следующий модуль откроется после уроков и тестов текущего модуля
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              </>
+            )}
+          </main>
+        </div>
+      </LearningShell>
+    )
+  }
 
   const addFiles = (list) => {
     const problems = []
@@ -213,10 +403,6 @@ function HomeworkScreen({ courseId, hwId }) {
     }
   }
 
-  const formatParts = [
-    allowText && 'Ответ текстом в поле',
-    allowFile && `${fileTypesText}; до ${maxSizeMb} МБ на файл`,
-  ].filter(Boolean)
   const meta3 = [
     ['Срок сдачи', formatDeadline(homework.due)],
     ['Максимум', `${homework.max} баллов`],
@@ -229,11 +415,11 @@ function HomeworkScreen({ courseId, hwId }) {
         ? 'Преподаватель принимает ответ только в виде файла.'
         : 'Преподаватель принимает ответ только в виде текста.'
 
-  const requirements = homework.requirements ?? []
-
   return (
     <StudentLayout>
       <nav className="crumbs" aria-label="Навигация по разделам">
+        <Link to={itemPath(numCourseId, { type: 'homework', id: numHwId })}>К описанию</Link>
+        {' / '}
         <Link to="/homework">Домашние задания</Link> / {course.title} /{' '}
         {homework.moduleTitle ?? treeItem?.moduleTitle ?? ''}
       </nav>

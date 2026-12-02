@@ -3,26 +3,15 @@ import { Link, Navigate, useParams } from 'react-router-dom'
 import * as studentApi from '../../api/student'
 import Button from '../../components/Button'
 import Eyebrow from '../../components/Eyebrow'
+import LearningCourseSwitcher from '../../components/LearningCourseSwitcher'
+import LearningShell from '../../components/LearningShell'
 import ProgressBar from '../../components/ProgressBar'
 import { useStudentData } from '../../context/useStudentData'
 import { continuePath, flattenModules, itemPath } from '../../utils/learning'
-import SiteFooter from '../../components/SiteFooter'
-import StudentLayout from '../../components/StudentLayout'
 import NotFoundPage from '../NotFoundPage'
 import CourseTree from './CourseTree'
 import LessonDoneStatus from './LessonDoneStatus'
 import LessonVideo from './LessonVideo'
-import './LessonPage.css'
-
-/** Шапка кабинета и подвал сайта вокруг плеера урока; плеер занимает всё свободное место между ними. */
-function PlayerShell({ children }) {
-  return (
-    <StudentLayout bare>
-      <div className="player">{children}</div>
-      <SiteFooter />
-    </StudentLayout>
-  )
-}
 
 /** Подсветка простого кода: комментарии приглушены, print — акцентом. */
 function CodeLine({ line }) {
@@ -143,7 +132,7 @@ export default function LessonPage() {
 
   if (state.courseError?.code === 'COURSE_BLOCKED' || state.lessonError?.code === 'COURSE_BLOCKED') {
     return (
-      <PlayerShell>
+      <LearningShell>
         <header className="player__bar">
           <Link to="/my-courses" className="player__back">
             ← К курсам
@@ -156,14 +145,14 @@ export default function LessonPage() {
             <Button to="/my-courses">К моим курсам</Button>
           </div>
         </main>
-      </PlayerShell>
+      </LearningShell>
     )
   }
 
   if ((state.courseError || state.lessonError) && state.lessonError?.code !== 'MODULE_LOCKED') {
     const err = state.lessonError ?? state.courseError
     return (
-      <PlayerShell>
+      <LearningShell>
         <main className="player__main">
           <div className="lesson-locked">
             <h1 className="lesson__title">Не удалось загрузить урок</h1>
@@ -173,7 +162,7 @@ export default function LessonPage() {
             </Button>
           </div>
         </main>
-      </PlayerShell>
+      </LearningShell>
     )
   }
 
@@ -237,9 +226,9 @@ export default function LessonPage() {
   const blocks = lesson ? parseLessonBlocks(lesson.content) : []
 
   return (
-    <PlayerShell>
+    <LearningShell>
       <header className="player__bar">
-        <span className="player__course">{course.title}</span>
+        <LearningCourseSwitcher courseId={numCourseId} title={course.title} />
         <div className="player__progress">
           <Eyebrow color="var(--footer-text)">
             {progress.done} из {progress.total}
@@ -347,6 +336,6 @@ export default function LessonPage() {
           )}
         </main>
       </div>
-    </PlayerShell>
+    </LearningShell>
   )
 }
