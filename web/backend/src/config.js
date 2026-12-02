@@ -121,6 +121,17 @@ export function loadConfig(overrides = {}) {
     },
 
     seed: (env.SEED ?? 'auto').toLowerCase(),
+
+    // Почта: без SMTP_HOST письма только логируются (dev/test). Не храните пароль SMTP в репозитории.
+    mail: {
+      enabled: Boolean(env.SMTP_HOST),
+      from: env.MAIL_FROM ?? 'noreply@eduspace.local',
+      host: env.SMTP_HOST || undefined,
+      port: toInt(env.SMTP_PORT, 587),
+      user: env.SMTP_USER || undefined,
+      pass: env.SMTP_PASS || undefined,
+    },
+
     warnings,
   }
 

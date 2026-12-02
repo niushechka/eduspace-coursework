@@ -13,6 +13,7 @@ import { createStudentRouter } from './routes/student.js'
 import { createTeacherRouter } from './routes/teacher.js'
 import { createAuthService } from './services/authService.js'
 import { createLoginLimiter } from './services/loginLimiter.js'
+import { createMailer } from './services/mail.js'
 import { createTokenService } from './services/tokenService.js'
 
 export function createApp({ prisma, config }) {
@@ -68,6 +69,7 @@ export function createApp({ prisma, config }) {
 
   const tokens = createTokenService({ prisma, config })
   const limiter = createLoginLimiter({ prisma, config })
+  const mailer = createMailer({ config })
   const authService = createAuthService({ prisma, tokens, limiter, config })
   const authenticate = createAuthenticate({ prisma, tokens })
 
@@ -78,7 +80,7 @@ export function createApp({ prisma, config }) {
   app.use('/api/auth', ipRateLimit(config.authRateLimit))
   app.use('/api/auth', createAuthRouter({ config, authService, tokens, authenticate }))
   app.use('/api/teacher', createTeacherRouter({ prisma, config, authenticate, requireRole, requireApproved, uploadLimit }))
-  app.use('/api/admin', createAdminRouter({ prisma, tokens, authenticate, requireRole }))
+  app.use('/api/admin', createAdminRouter({ prisma, tokens, mailer, authenticate, requireRole }))
   app.use('/api', createStudentRouter({ prisma, config, authenticate, requireRole, uploadLimit }))
   app.use('/api', createAttachmentsRouter({ prisma, config, authenticate, requireRole, uploadLimit }))
   app.use('/api', createCatalogRouter({ prisma, authenticate }))

@@ -4,13 +4,14 @@ import { badRequest, conflict, notFound } from '../errors.js'
 import { toId } from '../validation.js'
 import { COURSE_STATUS_LABEL, displayStatus, slugify, teacherName } from '../services/dto.js'
 import { optInt, optString, parseCourseFields } from '../services/editor.js'
-import { fullName, notify } from '../services/notifications.js'
+import { fullName } from '../services/names.js'
+import { notify } from '../services/notifications.js'
 import { toPublicUser } from '../services/userMapper.js'
 
 const ROLE_CODES = ['student', 'teacher', 'admin']
 const STATUSES = ['active', 'pending', 'blocked']
 
-export function createAdminRouter({ prisma, tokens, authenticate, requireRole }) {
+export function createAdminRouter({ prisma, tokens, mailer, authenticate, requireRole }) {
   const router = Router()
   router.use(authenticate, requireRole('admin'))
 
