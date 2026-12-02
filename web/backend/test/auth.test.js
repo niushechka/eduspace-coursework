@@ -1,7 +1,13 @@
 // Тесты авторизации: регистрация, вход, токены, refresh-ротация, выход, смена пароля.
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import { createUserInDb, refreshCookieOf, startTestServer, validStudent } from './helpers.js'
+import {
+  createUserInDb,
+  refreshCookieOf,
+  registerVerified,
+  startTestServer,
+  validStudent,
+} from './helpers.js'
 
 let ctx
 
@@ -12,8 +18,15 @@ before(async () => {
 after(() => ctx.stop())
 beforeEach(() => ctx.resetDb())
 
+async function markVerified(email = 'anna.guscha@mail.ru') {
+  await ctx.prisma.user.update({
+    where: { email },
+    data: { emailVerifiedAt: new Date() },
+  })
+}
+
 describe('POST /api/auth/register', () => {
-  it('регистрирует студента: 201, токен, httpOnly cookie, пароль не возвращается', async () => {
+  it('регистрирует студента: 201, без сессии, письмо с подтверждением', async () => {
     const c = ctx.client()
     const res = await c.post('/api/auth/register', validStudent())
 
@@ -21,16 +34,18 @@ describe('POST /api/auth/register', () => {
     assert.equal(res.body.user.role, 'student')
     assert.equal(res.body.user.status, 'active')
     assert.equal(res.body.user.email, 'anna.guscha@mail.ru')
-    assert.ok(res.body.accessToken)
-    assert.equal(res.body.expiresIn, 900)
+    assert.match(res.body.message, /проверьте почту/i)
+    assert.equal(res.body.accessToken, undefined)
     assert.equal(JSON.stringify(res.body).includes('passwordHash'), false)
+    assert.equal(refreshCookieOf(res.setCookies), undefined)
 
-    const cookie = refreshCookieOf(res.setCookies)
-    assert.ok(cookie, 'refresh cookie не выставлена')
-    assert.match(cookie, /HttpOnly/i)
-    assert.match(cookie, /SameSite=Lax/i)
-    assert.match(cookie, /Path=\/api\/auth/i)
-    assert.doesNotMatch(cookie, /Secure/i) // в тестовом окружении HTTPS нет
+    const user = await ctx.prisma.user.findUnique({ where: { email: 'anna.guscha@mail.ru' } })
+    assert.equal(user.emailVerifiedAt, null)
+
+    const rows = await ctx.prisma.emailVerificationToken.findMany()
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].usedAt, null)
+    assert.ok(ctx.mailer.outbox[0].text.includes('/verify-email?token='))
   })
 
   it('хранит пароль только в виде хэша scrypt', async () => {
@@ -81,7 +96,10 @@ describe('POST /api/auth/register', () => {
 })
 
 describe('POST /api/auth/login', () => {
-  beforeEach(() => ctx.client().post('/api/auth/register', validStudent()))
+  beforeEach(async () => {
+    await ctx.client().post('/api/auth/register', validStudent())
+    await markVerified()
+  })
 
   it('входит с верными данными (email без учёта регистра)', async () => {
     const res = await ctx.client().post('/api/auth/login', { email: ' Anna.Guscha@mail.ru ', password: 'Passw0rdOk1' })
@@ -89,6 +107,17 @@ describe('POST /api/auth/login', () => {
     assert.ok(res.body.accessToken)
     assert.equal(res.body.user.role, 'student')
     assert.ok(refreshCookieOf(res.setCookies))
+  })
+
+  it('без подтверждения email — 403 EMAIL_NOT_VERIFIED', async () => {
+    await ctx.prisma.user.update({
+      where: { email: 'anna.guscha@mail.ru' },
+      data: { emailVerifiedAt: null },
+    })
+    const res = await ctx.client().post('/api/auth/login', { email: 'anna.guscha@mail.ru', password: 'Passw0rdOk1' })
+    assert.equal(res.status, 403)
+    assert.equal(res.body.error.code, 'EMAIL_NOT_VERIFIED')
+    assert.equal(res.body.error.message, 'Подтвердите email')
   })
 
   it('даёт одинаковый ответ для неверного пароля и несуществующего email', async () => {
@@ -152,9 +181,8 @@ describe('GET /api/auth/me', () => {
   })
 
   it('с валидным токеном возвращает пользователя', async () => {
-    const c = ctx.client()
-    const { body } = await c.post('/api/auth/register', validStudent())
-    const res = await c.get('/api/auth/me', { token: body.accessToken })
+    const { client: c, token } = await registerVerified(ctx)
+    const res = await c.get('/api/auth/me', { token })
     assert.equal(res.status, 200)
     assert.deepEqual(
       Object.keys(res.body.user).sort(),
@@ -166,9 +194,8 @@ describe('GET /api/auth/me', () => {
   it('просроченный токен даёт 401 TOKEN_EXPIRED', async () => {
     const short = await startTestServer({ jwt: { accessTtlSeconds: -10 } })
     try {
-      const c = short.client()
-      const { body } = await c.post('/api/auth/register', validStudent({ email: 'exp@mail.ru' }))
-      const res = await c.get('/api/auth/me', { token: body.accessToken })
+      const { token } = await registerVerified(short, { email: 'exp@mail.ru' })
+      const res = await short.client().get('/api/auth/me', { token })
       assert.equal(res.status, 401)
       assert.equal(res.body.error.code, 'TOKEN_EXPIRED')
     } finally {
@@ -179,8 +206,7 @@ describe('GET /api/auth/me', () => {
 
 describe('POST /api/auth/refresh', () => {
   it('ротирует refresh: выдаёт новый, старый повторно использовать нельзя', async () => {
-    const c = ctx.client()
-    await c.post('/api/auth/register', validStudent())
+    const { client: c } = await registerVerified(ctx)
     const oldRefresh = c.jar.get('refresh_token')
 
     const first = await c.post('/api/auth/refresh', undefined)
@@ -202,8 +228,7 @@ describe('POST /api/auth/refresh', () => {
   })
 
   it('новый access-токен работает', async () => {
-    const c = ctx.client()
-    await c.post('/api/auth/register', validStudent())
+    const { client: c } = await registerVerified(ctx)
     const { body } = await c.post('/api/auth/refresh', undefined)
     const me = await c.get('/api/auth/me', { token: body.accessToken })
     assert.equal(me.status, 200)
@@ -216,8 +241,7 @@ describe('POST /api/auth/refresh', () => {
   })
 
   it('в БД хранится только хэш refresh-токена', async () => {
-    const c = ctx.client()
-    await c.post('/api/auth/register', validStudent())
+    const { client: c } = await registerVerified(ctx)
     const raw = c.jar.get('refresh_token')
     const rows = await ctx.prisma.refreshToken.findMany()
     assert.equal(rows.length, 1)
@@ -226,8 +250,7 @@ describe('POST /api/auth/refresh', () => {
   })
 
   it('не обновляет сессию заблокированного пользователя', async () => {
-    const c = ctx.client()
-    await c.post('/api/auth/register', validStudent())
+    const { client: c } = await registerVerified(ctx)
     await ctx.prisma.user.update({ where: { email: 'anna.guscha@mail.ru' }, data: { isBlocked: true } })
     const res = await c.post('/api/auth/refresh', undefined)
     assert.equal(res.status, 401)
@@ -237,8 +260,7 @@ describe('POST /api/auth/refresh', () => {
 
 describe('выход', () => {
   it('logout отзывает refresh и access-токен текущей сессии', async () => {
-    const c = ctx.client()
-    const { body } = await c.post('/api/auth/register', validStudent())
+    const { client: c, token } = await registerVerified(ctx)
     const savedRefresh = c.jar.get('refresh_token')
 
     const out = await c.post('/api/auth/logout', undefined)
@@ -249,7 +271,7 @@ describe('выход', () => {
     again.jar.set('refresh_token', savedRefresh)
     assert.equal((await again.post('/api/auth/refresh', undefined)).status, 401)
 
-    const me = await c.get('/api/auth/me', { token: body.accessToken })
+    const me = await c.get('/api/auth/me', { token })
     assert.equal(me.status, 401)
     assert.equal(me.body.error.code, 'SESSION_REVOKED')
   })
@@ -259,8 +281,7 @@ describe('выход', () => {
   })
 
   it('logout-all отзывает все сессии пользователя', async () => {
-    const a = ctx.client()
-    await a.post('/api/auth/register', validStudent())
+    const { client: a } = await registerVerified(ctx)
     const b = ctx.client()
     const login = await b.post('/api/auth/login', { email: 'anna.guscha@mail.ru', password: 'Passw0rdOk1' })
 
@@ -273,20 +294,18 @@ describe('выход', () => {
 
 describe('профиль и смена пароля', () => {
   it('PATCH /me обновляет имя и фамилию', async () => {
-    const c = ctx.client()
-    const { body } = await c.post('/api/auth/register', validStudent())
-    const res = await c.patch('/api/auth/me', { firstName: 'Анастасия', lastName: 'Иванова' }, { token: body.accessToken })
+    const { client: c, token } = await registerVerified(ctx)
+    const res = await c.patch('/api/auth/me', { firstName: 'Анастасия', lastName: 'Иванова' }, { token })
     assert.equal(res.status, 200)
     assert.equal(res.body.user.firstName, 'Анастасия')
     assert.equal(res.body.user.lastName, 'Иванова')
 
-    const bad = await c.patch('/api/auth/me', { firstName: '' }, { token: body.accessToken })
+    const bad = await c.patch('/api/auth/me', { firstName: '' }, { token })
     assert.equal(bad.status, 400)
   })
 
   it('смена пароля: неверный текущий — 400, успех — остальные сессии отозваны', async () => {
-    const phone = ctx.client()
-    await phone.post('/api/auth/register', validStudent())
+    const { client: phone } = await registerVerified(ctx)
     const laptop = ctx.client()
     const login = await laptop.post('/api/auth/login', { email: 'anna.guscha@mail.ru', password: 'Passw0rdOk1' })
     const token = login.body.accessToken

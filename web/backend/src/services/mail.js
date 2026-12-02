@@ -64,6 +64,23 @@ export function createMailer({ config }) {
     return sendMail({ to: user.email, subject, text })
   }
 
+  async function sendEmailVerification(user, verifyUrl) {
+    const name = fullName(user)
+    const subject = 'Подтверждение email в EduSpace'
+    const text = [
+      `Здравствуйте${name ? `, ${name}` : ''}!`,
+      '',
+      'Вы зарегистрировались в EduSpace. Подтвердите email, перейдя по ссылке:',
+      verifyUrl,
+      '',
+      'Ссылка действует ограниченное время и может быть использована только один раз.',
+      'Если вы не регистрировались, просто проигнорируйте это письмо.',
+      '',
+      'С уважением,',
+      'команда EduSpace',
+    ].join('\n')
+    return sendMail({ to: user.email, subject, text })
+  }
 
-  return { sendMail, sendTeacherApplicationRejected, sendPasswordReset, outbox }
+  return { sendMail, sendTeacherApplicationRejected, sendPasswordReset, sendEmailVerification, outbox }
 }

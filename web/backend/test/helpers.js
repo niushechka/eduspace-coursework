@@ -111,6 +111,7 @@ export const validStudent = (overrides = {}) => ({
 
 /** Создаёт пользователя напрямую в БД (минуя API) — для админов и заблокированных. */
 export async function createUserInDb(prisma, { role = 'student', email, password = 'Passw0rdOk1', ...rest }) {
+  const { emailVerifiedAt, teacherApproved, ...extra } = rest
   return prisma.user.create({
     data: {
       role: { connect: { code: role } },
@@ -118,11 +119,56 @@ export async function createUserInDb(prisma, { role = 'student', email, password
       passwordHash: await hashPassword(password),
       firstName: 'Тест',
       lastName: 'Тестов',
-      teacherApproved: role === 'teacher' ? Boolean(rest.teacherApproved) : false,
-      ...rest,
+      teacherApproved: role === 'teacher' ? Boolean(teacherApproved) : false,
+      // по умолчанию подтверждён — иначе loginAs/фикстуры ломаются
+      emailVerifiedAt: emailVerifiedAt === undefined ? new Date() : emailVerifiedAt,
+      ...extra,
     },
     include: { role: true },
   })
+}
+
+/** Достаёт raw-токен подтверждения email из последнего письма outbox. */
+export function verificationTokenFromOutbox(mailer) {
+  const mail = mailer.outbox.at(-1)
+  if (!mail) throw new Error('письмо не попало в outbox')
+  const match = /\/verify-email\?token=([^\s]+)/.exec(mail.text)
+  if (!match) throw new Error('в письме нет ссылки с token')
+  return decodeURIComponent(match[1])
+}
+
+/**
+ * Регистрация + подтверждение email + вход.
+ * Нужна тестам, которые раньше полагались на сессию сразу после /register.
+ */
+export async function registerVerified(ctx, overrides = {}) {
+  const body = validStudent(overrides)
+  const client = ctx.client()
+  const reg = await client.post('/api/auth/register', body)
+  if (reg.status !== 201) {
+    throw new Error(`register failed: ${reg.status} ${JSON.stringify(reg.body)}`)
+  }
+  const token = verificationTokenFromOutbox(ctx.mailer)
+  const verify = await client.post('/api/auth/verify-email', { token })
+  if (verify.status !== 200) {
+    throw new Error(`verify failed: ${verify.status} ${JSON.stringify(verify.body)}`)
+  }
+  const login = await client.post('/api/auth/login', {
+    email: body.email,
+    password: body.password,
+  })
+  if (login.status !== 200) {
+    throw new Error(`login after verify failed: ${login.status} ${JSON.stringify(login.body)}`)
+  }
+  return {
+    client,
+    register: reg,
+    verify,
+    login,
+    token: login.body.accessToken,
+    user: login.body.user,
+    body: login.body,
+  }
 }
 
 export const refreshCookieOf = (setCookies) => setCookies.find((c) => c.startsWith('refresh_token='))

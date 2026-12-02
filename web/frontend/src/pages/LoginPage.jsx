@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { api } from '../api/http'
 import AuthLayout from '../components/AuthLayout'
 import Button from '../components/Button'
 import Check from '../components/Check'
@@ -18,12 +19,17 @@ export default function LoginPage() {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [needsVerify, setNeedsVerify] = useState(false)
+  const [resendMessage, setResendMessage] = useState('')
+  const [resending, setResending] = useState(false)
 
   const setValue = (name) => (event) => {
     const value = event.target.type === 'checkbox' ? event.target.checked : event.target.value
     setValues((prev) => ({ ...prev, [name]: value }))
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: '' }))
     setFormError('')
+    setNeedsVerify(false)
+    setResendMessage('')
   }
 
   const handleSubmit = async (event) => {
@@ -39,6 +45,8 @@ export default function LoginPage() {
     if (Object.values(nextErrors).some(Boolean)) return
 
     setFormError('')
+    setNeedsVerify(false)
+    setResendMessage('')
     clearNotice()
     setSubmitting(true)
     const result = await login(values.email, values.password, values.remember)
@@ -49,11 +57,44 @@ export default function LoginPage() {
       if (result.fields?.email) fieldErrors.email = result.fields.email
       if (result.fields?.password) fieldErrors.password = result.fields.password
       setErrors(fieldErrors)
-      setFormError(Object.keys(fieldErrors).length > 0 ? '' : result.error)
+      if (result.code === 'EMAIL_NOT_VERIFIED') {
+        setNeedsVerify(true)
+        setFormError(result.error || 'Подтвердите email')
+      } else {
+        setFormError(Object.keys(fieldErrors).length > 0 ? '' : result.error)
+      }
       return
     }
     // чужой роли вернёт на её главный экран защита маршрутов
     navigate(from ?? homePathFor(result.user.role), { replace: true })
+  }
+
+  const handleResend = async () => {
+    if (resending) return
+    const emailError = validateEmail(values.email)
+    if (emailError) {
+      setErrors((prev) => ({ ...prev, email: emailError }))
+      return
+    }
+    setResending(true)
+    setResendMessage('')
+    try {
+      const data = await api.post(
+        '/api/auth/resend-verification',
+        { email: values.email.trim() },
+        { auth: false },
+      )
+      setResendMessage(data.message || 'Если аккаунт с таким email существует и ещё не подтверждён, мы отправили письмо')
+    } catch (error) {
+      if (error.status === 429) {
+        const minutes = error.retryAfter ? Math.max(1, Math.ceil(error.retryAfter / 60)) : null
+        setResendMessage(minutes ? `Слишком много попыток. Повторите через ${minutes} мин.` : 'Слишком много попыток. Повторите позже.')
+      } else {
+        setResendMessage(error.message || 'Не удалось отправить письмо. Попробуйте позже.')
+      }
+    } finally {
+      setResending(false)
+    }
   }
 
   const fillDemo = (email, password) => () => {
@@ -115,9 +156,36 @@ export default function LoginPage() {
           </p>
         )}
 
+        {location.state?.emailVerified && (
+          <p className="auth-form__success" role="status">
+            Email подтверждён. Войдите в аккаунт.
+          </p>
+        )}
+
         {formError && (
           <p className="auth-form__error" role="alert">
             {formError}
+          </p>
+        )}
+
+        {needsVerify && (
+          <p className="auth-form__hint" role="status">
+            <button
+              type="button"
+              className="auth-form__link"
+              onClick={handleResend}
+              disabled={resending}
+            >
+              {resending ? 'Отправляем…' : 'Отправить письмо снова'}
+            </button>
+            {' · '}
+            <Link to="/verify-email">Страница подтверждения</Link>
+          </p>
+        )}
+
+        {resendMessage && (
+          <p className="auth-form__success" role="status">
+            {resendMessage}
           </p>
         )}
 

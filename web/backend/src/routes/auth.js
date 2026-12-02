@@ -35,9 +35,9 @@ export function createAuthRouter({ config, authService, tokens, authenticate }) 
   })
 
   router.post('/register', async (req, res) => {
-    const { user, session } = await authService.register(req.body, metaOf(req))
-    setRefreshCookie(res, session)
-    res.status(201).json(sessionResponse(user, session))
+    const { user, message } = await authService.register(req.body, metaOf(req))
+    // сессию не выдаём — сначала подтверждение email
+    res.status(201).json({ user, message })
   })
 
   router.post('/login', async (req, res) => {
@@ -101,6 +101,22 @@ export function createAuthRouter({ config, authService, tokens, authenticate }) 
 
   router.post('/reset-password', async (req, res) => {
     const result = await authService.resetPassword(req.body ?? {}, metaOf(req))
+    res.json(result)
+  })
+
+  router.post('/verify-email', async (req, res) => {
+    const result = await authService.verifyEmail(req.body ?? {}, metaOf(req))
+    res.json(result)
+  })
+
+  // Удобно для ссылок из писем: GET /api/auth/verify-email?token=…
+  router.get('/verify-email', async (req, res) => {
+    const result = await authService.verifyEmail({ token: req.query?.token }, metaOf(req))
+    res.json(result)
+  })
+
+  router.post('/resend-verification', async (req, res) => {
+    const result = await authService.resendEmailVerification(req.body ?? {}, metaOf(req))
     res.json(result)
   })
 

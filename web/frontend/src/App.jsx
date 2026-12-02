@@ -18,6 +18,7 @@ import NotFoundPage from './pages/NotFoundPage'
 import ProfileRoute from './pages/ProfileRoute'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
+import VerifyEmailPage from './pages/VerifyEmailPage'
 import SearchPage from './pages/search/SearchPage'
 import TeachersPage from './pages/TeachersPage'
 import TestPage from './pages/student/TestPage'
@@ -48,6 +49,7 @@ export default function App() {
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
       {/* Каталог, преподаватели и проверка сертификатов — публичный SiteHeader (publicChrome) */}
       <Route path="/catalog" element={<CatalogPage />} />
       <Route path="/catalog/:courseId" element={<CourseDetailPage />} />

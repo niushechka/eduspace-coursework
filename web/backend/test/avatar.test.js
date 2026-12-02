@@ -1,7 +1,7 @@
 // Тесты фото профиля: загрузка, валидация, удаление, avatarUrl в /me и в списках.
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import { createUserInDb, startTestServer, validStudent } from './helpers.js'
+import { createUserInDb, registerVerified, startTestServer } from './helpers.js'
 
 let ctx
 
@@ -19,9 +19,8 @@ const fake = (head, size = 200) => Buffer.concat([head, Buffer.alloc(size, 7)])
 const dataUrl = (buf, mime) => `data:${mime};base64,${buf.toString('base64')}`
 
 async function login() {
-  const c = ctx.client()
-  const res = await c.post('/api/auth/register', validStudent())
-  return { c, token: res.body.accessToken, user: res.body.user }
+  const { client: c, token, user } = await registerVerified(ctx)
+  return { c, token, user }
 }
 
 describe('PUT /api/auth/me/avatar', () => {

@@ -1,4 +1,4 @@
-// Бизнес-логика авторизации: регистрация, вход, профиль, смена пароля, сброс пароля.
+// Бизнес-логика авторизации: регистрация, вход, профиль, смена пароля, сброс пароля, подтверждение email.
 import crypto from 'node:crypto'
 import { HttpError, badRequest, conflict, forbidden, unauthorized } from '../errors.js'
 import {
@@ -16,9 +16,14 @@ import { notifyAdmins } from './notifications.js'
 import { toPublicUser } from './userMapper.js'
 
 const INVALID_CREDENTIALS = 'Неверный email или пароль'
+const EMAIL_NOT_VERIFIED = 'Подтвердите email'
+const VERIFY_GENERIC_OK =
+  'Если аккаунт с таким email существует и ещё не подтверждён, мы отправили письмо'
+const VERIFY_TOKEN_INVALID = 'Ссылка для подтверждения email недействительна или устарела'
 const RESET_GENERIC_OK =
   'Если аккаунт с таким email существует, мы отправили ссылку для сброса пароля'
 const RESET_TOKEN_INVALID = 'Ссылка для сброса пароля недействительна или устарела'
+const REGISTER_CHECK_EMAIL = 'Проверьте почту — мы отправили ссылку для подтверждения email'
 
 export function createAuthService({ prisma, tokens, limiter, resetLimiter, mailer, config }) {
   const hashOpaqueToken = (raw) =>
@@ -27,6 +32,32 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
   const frontendBase = () =>
     config.frontendOrigins[0] || (config.isProduction ? '' : 'http://localhost:5173')
   const findUserById = (id) => prisma.user.findUnique({ where: { id }, include: { role: true } })
+
+  async function issueEmailVerification(user, meta = {}) {
+    const raw = crypto.randomBytes(32).toString('base64url')
+    const expiresAt = new Date(Date.now() + config.emailVerification.ttlMinutes * 60_000)
+
+    await prisma.$transaction(async (tx) => {
+      await tx.emailVerificationToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      })
+      await tx.emailVerificationToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashOpaqueToken(raw),
+          expiresAt,
+          userAgent: meta.userAgent?.slice(0, 255) ?? null,
+          ip: meta.ip?.slice(0, 64) ?? null,
+        },
+      })
+    })
+
+    const base = frontendBase().replace(/\/$/, '')
+    const verifyUrl = `${base}/verify-email?token=${encodeURIComponent(raw)}`
+    await mailer.sendEmailVerification(user, verifyUrl)
+    return raw
+  }
 
   async function register(body, meta) {
     const data = validateRegistration(body)
@@ -45,8 +76,9 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
           lastName: data.lastName,
           middleName: data.middleName,
           role: { connect: { code: data.role } },
-          // студент получает доступ сразу, преподаватель ждёт одобрения администратора
+          // студент получает доступ сразу после verify, преподаватель ждёт ещё и одобрения администратора
           teacherApproved: false,
+          emailVerifiedAt: null,
         },
         include: { role: true },
       })
@@ -68,8 +100,10 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
       })
     }
 
-    const session = await tokens.createSession(user, { remember: false, ...meta })
-    return { user: toPublicUser(user), session }
+    await issueEmailVerification(user, meta)
+
+    // Сессию не создаём — вход только после подтверждения email
+    return { user: toPublicUser(user), message: REGISTER_CHECK_EMAIL }
   }
 
   async function login({ email, password, remember }, meta) {
@@ -93,6 +127,10 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
     if (user.isBlocked) {
       throw forbidden('Учётная запись заблокирована. Обратитесь к администратору', 'ACCOUNT_BLOCKED')
     }
+    if (!user.emailVerifiedAt) {
+      throw forbidden(EMAIL_NOT_VERIFIED, 'EMAIL_NOT_VERIFIED')
+    }
+
     await limiter.reset(meta.ip, normalized)
     const session = await tokens.createSession(user, { remember: remember === true, ...meta })
     return { user: toPublicUser(user), session }
@@ -252,8 +290,81 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
     return { message: 'Пароль обновлён. Войдите с новым паролем' }
   }
 
+  /** Подтверждение email по одноразовому токену из письма. */
+  async function verifyEmail({ token } = {}, meta = {}) {
+    const rawToken = typeof token === 'string' ? token.trim() : ''
+    if (!rawToken) {
+      throw badRequest(VERIFY_TOKEN_INVALID, { token: VERIFY_TOKEN_INVALID }, 'VERIFY_TOKEN_INVALID')
+    }
+
+    await resetLimiter.assertNotLocked(meta.ip, 'verify-token')
+
+    const record = await prisma.emailVerificationToken.findUnique({
+      where: { tokenHash: hashOpaqueToken(rawToken) },
+      include: { user: true },
+    })
+
+    const now = new Date()
+    if (!record || record.usedAt || record.expiresAt <= now || record.user.isBlocked) {
+      await resetLimiter.registerFailure(meta.ip, 'verify-token')
+      throw badRequest(VERIFY_TOKEN_INVALID, { token: VERIFY_TOKEN_INVALID }, 'VERIFY_TOKEN_INVALID')
+    }
+
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.emailVerificationToken.updateMany({
+        where: { id: record.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      })
+      if (count !== 1) {
+        throw badRequest(VERIFY_TOKEN_INVALID, { token: VERIFY_TOKEN_INVALID }, 'VERIFY_TOKEN_INVALID')
+      }
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { emailVerifiedAt: record.user.emailVerifiedAt ?? now },
+      })
+      await tx.emailVerificationToken.updateMany({
+        where: { userId: record.userId, usedAt: null },
+        data: { usedAt: now },
+      })
+    })
+
+    await resetLimiter.reset(meta.ip, 'verify-token')
+    await resetLimiter.reset(meta.ip, record.user.email)
+
+    return { message: 'Email подтверждён. Теперь можно войти' }
+  }
+
+  /**
+   * Повторная отправка письма. Ответ всегда одинаковый — не раскрываем наличие email.
+   */
+  async function resendEmailVerification({ email } = {}, meta = {}) {
+    assertValid({ email: validateEmail(email) })
+    const normalized = normalizeEmail(email)
+
+    await resetLimiter.assertNotLocked(meta.ip, `verify|${normalized}`)
+    await resetLimiter.registerFailure(meta.ip, `verify|${normalized}`)
+
+    const user = await prisma.user.findUnique({ where: { email: normalized } })
+    if (!user || user.isBlocked || user.emailVerifiedAt) {
+      return { message: VERIFY_GENERIC_OK }
+    }
+
+    await issueEmailVerification(user, meta)
+    return { message: VERIFY_GENERIC_OK }
+  }
+
   const purgeExpiredResetTokens = () =>
     prisma.passwordResetToken.deleteMany({
+      where: {
+        OR: [
+          { expiresAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+          { usedAt: { lt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) } },
+        ],
+      },
+    })
+
+  const purgeExpiredVerificationTokens = () =>
+    prisma.emailVerificationToken.deleteMany({
       where: {
         OR: [
           { expiresAt: { lt: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
@@ -273,7 +384,10 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
     changePassword,
     requestPasswordReset,
     resetPassword,
+    verifyEmail,
+    resendEmailVerification,
     purgeExpiredResetTokens,
+    purgeExpiredVerificationTokens,
     findUserById,
   }
 }

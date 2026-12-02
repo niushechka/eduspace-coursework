@@ -110,7 +110,14 @@ describe('прогресс по урокам', () => {
 
   it('без записи урок недоступен, с записью — отметка «пройден» идемпотентна и считает прогресс', async () => {
     const stranger = await ctx.prisma.user.create({
-      data: { roleId: f.student.roleId, email: 'stranger@test.ru', passwordHash: f.student.passwordHash, firstName: 'Чужой', lastName: 'Студент' },
+      data: {
+        roleId: f.student.roleId,
+        email: 'stranger@test.ru',
+        passwordHash: f.student.passwordHash,
+        firstName: 'Чужой',
+        lastName: 'Студент',
+        emailVerifiedAt: new Date(),
+      },
     })
     const strangerToken = await loginAs(client, stranger.email)
     assert.equal((await client.get(`/api/lessons/${f.l1.id}`, { token: strangerToken })).body.error.code, 'NOT_ENROLLED')

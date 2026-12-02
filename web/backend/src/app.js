@@ -105,6 +105,7 @@ export function createApp({ prisma, config }) {
       tokens.purgeExpired(),
       limiter.purgeOld(),
       authService.purgeExpiredResetTokens(),
+      authService.purgeExpiredVerificationTokens(),
     ])
   }
   return app

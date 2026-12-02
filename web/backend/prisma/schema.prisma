@@ -95,6 +95,8 @@ model User {
   middleName   String?  @map("middle_name") @db.VarChar(100)
   isBlocked    Boolean  @default(false) @map("is_blocked")
   avatar       String?  @db.Text // фото профиля: data URL (jpeg/png/webp), см. миграцию user_avatar
+  // null — email ещё не подтверждён; вход отклоняется до verify
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -112,6 +114,7 @@ model User {
   teacherApproved Boolean        @default(false) @map("teacher_approved")
   refreshTokens   RefreshToken[]
   passwordResetTokens PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
 
   unblockRequests         CourseUnblockRequest[] @relation("UnblockRequestTeacher")
   resolvedUnblockRequests CourseUnblockRequest[] @relation("UnblockRequestResolver")
@@ -482,6 +485,24 @@ model PasswordResetToken {
   @@index([userId])
   @@index([expiresAt])
   @@map("password_reset_tokens")
+}
+
+// Одноразовые токены подтверждения email (HMAC-хэш). ДОПОЛНЕНИЕ К ДИАГРАММЕ.
+model EmailVerificationToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  userAgent String?   @map("user_agent") @db.VarChar(255)
+  ip        String?   @db.VarChar(64)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("email_verification_tokens")
 }
 
 // ------------------------------------------------------------------ ДОПОЛНЕНИЕ К ДИАГРАММЕ: данные приложения

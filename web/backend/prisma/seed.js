@@ -193,6 +193,8 @@ export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(
           middleName: u.middle,
           teacherApproved: u.approved ?? false,
           isBlocked: u.blocked ?? false,
+          // сид-пользователи уже «подтверждены», чтобы демо-вход и тесты не ломались
+          emailVerifiedAt: at(`${u.registered}T10:00:00+03:00`),
           createdAt: at(`${u.registered}T10:00:00+03:00`),
         },
       }))

@@ -99,26 +99,24 @@ export default function AuthProvider({ children }) {
     [openSession],
   )
 
-  const register = useCallback(
-    async (values) => {
-      try {
-        const body = {
-          firstName: values.firstName.trim(),
-          lastName: values.lastName.trim(),
-          email: values.email.trim(),
-          password: values.password,
-          role: values.role,
-        }
-        const middleName = values.middleName.trim()
-        if (middleName) body.middleName = middleName
-        const data = await api.post('/api/auth/register', body, { auth: false })
-        return { ok: true, user: openSession(data) }
-      } catch (error) {
-        return toFailure(error)
+  const register = useCallback(async (values) => {
+    try {
+      const body = {
+        firstName: values.firstName.trim(),
+        lastName: values.lastName.trim(),
+        email: values.email.trim(),
+        password: values.password,
+        role: values.role,
       }
-    },
-    [openSession],
-  )
+      const middleName = values.middleName.trim()
+      if (middleName) body.middleName = middleName
+      const data = await api.post('/api/auth/register', body, { auth: false })
+      // сессию не открываем — сначала подтверждение email
+      return { ok: true, user: data.user, message: data.message }
+    } catch (error) {
+      return toFailure(error)
+    }
+  }, [])
 
   const logout = useCallback(async () => {
     try {
@@ -129,7 +127,6 @@ export default function AuthProvider({ children }) {
     closeSession()
     setNotice('')
   }, [closeSession])
-
 
   /**
    * Мержит ответ API в текущую сессию без полной перезагрузки страницы.

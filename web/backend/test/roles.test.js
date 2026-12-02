@@ -1,7 +1,7 @@
 // Тесты ролей и защищённых маршрутов: student / teacher (pending/approved) / admin.
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, describe, it } from 'node:test'
-import { createUserInDb, startTestServer, validStudent } from './helpers.js'
+import { createUserInDb, registerVerified, startTestServer, validStudent } from './helpers.js'
 
 let ctx
 
@@ -12,9 +12,8 @@ after(() => ctx.stop())
 beforeEach(() => ctx.resetDb())
 
 async function registerAs(role, email) {
-  const c = ctx.client()
-  const res = await c.post('/api/auth/register', validStudent({ role, email }))
-  return { client: c, token: res.body.accessToken, user: res.body.user }
+  const { client, token, user } = await registerVerified(ctx, { role, email })
+  return { client, token, user }
 }
 
 async function loginAdmin() {

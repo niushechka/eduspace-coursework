@@ -6,6 +6,7 @@ import { createContext } from 'react'
  * user.role — 'student' | 'teacher' | 'admin', user.status — 'active' | 'pending' | 'blocked'.
  * avatarUrl — data URL фото профиля или null; uploadAvatar(dataUrl)/removeAvatar() обновляют пользователя.
  * ready=false, пока при загрузке идёт восстановление сессии (refresh).
- * login/register/updateProfile/changePassword возвращают { ok, user? } или { ok: false, error, fields?, code }.
+ * login/updateProfile/changePassword возвращают { ok, user? } или { ok: false, error, fields?, code }.
+ * register — { ok, user, message } без открытия сессии (нужно подтвердить email).
  */
 export const AuthContext = createContext(null)

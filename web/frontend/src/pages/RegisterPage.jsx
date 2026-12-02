@@ -9,8 +9,8 @@ import { homePathFor } from '../utils/roles'
 import { validateEmail, validatePassword, validatePasswordConfirm, validateRequired } from '../utils/validation'
 
 const ROLES = [
-  { value: 'student', title: 'Студент', description: 'Доступ сразу' },
-  { value: 'teacher', title: 'Преподаватель', description: 'После проверки администратором' },
+  { value: 'student', title: 'Студент', description: 'После подтверждения email' },
+  { value: 'teacher', title: 'Преподаватель', description: 'После email и проверки администратором' },
 ]
 
 const roleFromSearch = (params) => (params.get('role') === 'teacher' ? 'teacher' : 'student')
@@ -32,6 +32,7 @@ export default function RegisterPage() {
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [checkEmail, setCheckEmail] = useState('')
 
   // CTA «Я преподаватель» / «Стать преподавателем» → /register?role=teacher
   useEffect(() => {
@@ -77,11 +78,35 @@ export default function RegisterPage() {
       setFormError(Object.keys(fieldErrors).length > 0 ? '' : result.error)
       return
     }
-    // регистрация сразу открывает сессию; преподаватель увидит экран ожидания проверки
-    navigate(homePathFor(result.user.role), { replace: true })
+    setCheckEmail(values.email.trim())
   }
 
   if (user) return <Navigate to={homePathFor(user.role)} replace />
+
+  if (checkEmail) {
+    return (
+      <AuthLayout>
+        <div className="auth-form auth-form--top">
+          <h1 className="auth-form__title">Проверьте почту</h1>
+          <p className="auth-form__hint">
+            Мы отправили письмо на <strong>{checkEmail}</strong>. Перейдите по ссылке, чтобы подтвердить email и
+            войти.
+          </p>
+          <p className="auth-form__hint">
+            Не пришло? Проверьте «Спам» или запросите письмо снова на странице подтверждения.
+          </p>
+          <div className="auth-form__bottom">
+            <Button kind="dark" full type="button" onClick={() => navigate('/login', { replace: true })}>
+              К входу
+            </Button>
+            <div className="auth-form__switch">
+              <Link to={`/verify-email`}>Отправить письмо снова</Link>
+            </div>
+          </div>
+        </div>
+      </AuthLayout>
+    )
+  }
 
   return (
     <AuthLayout>

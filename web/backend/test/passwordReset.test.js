@@ -76,6 +76,10 @@ describe('POST /api/auth/forgot-password', () => {
 describe('POST /api/auth/reset-password', () => {
   async function registerAndRequest() {
     await ctx.client().post('/api/auth/register', validStudent())
+    await ctx.prisma.user.update({
+      where: { email: 'anna.guscha@mail.ru' },
+      data: { emailVerifiedAt: new Date() },
+    })
     ctx.mailer.outbox.splice(0)
     await ctx.client().post('/api/auth/forgot-password', { email: 'anna.guscha@mail.ru' })
     return tokenFromOutbox()

@@ -110,6 +110,10 @@ export function loadConfig(overrides = {}) {
       maxAttempts: toInt(env.PASSWORD_RESET_MAX_ATTEMPTS, 5),
       lockMinutes: toInt(env.PASSWORD_RESET_LOCK_MINUTES, 15),
     },
+    // Подтверждение email: TTL ссылки; лимит resend/перебора — тот же resetLimiter
+    emailVerification: {
+      ttlMinutes: toInt(env.EMAIL_VERIFICATION_TTL_MINUTES, 24 * 60),
+    },
     // Общий лимит запросов к /api/auth с одного IP
     authRateLimit: {
       windowMs: toInt(env.AUTH_RATE_WINDOW_MS, 15 * 60 * 1000),
