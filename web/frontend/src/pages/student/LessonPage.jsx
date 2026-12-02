@@ -260,7 +260,12 @@ export default function LessonPage() {
               </Eyebrow>
               <h1 className="lesson__title">{lesson.title}</h1>
 
-              <LessonVideo key={requestKey} duration={(lesson.minutes || 10) * 60} title={lesson.title} />
+              <LessonVideo
+                key={requestKey}
+                duration={(lesson.minutes || 10) * 60}
+                title={lesson.title}
+                videoUrl={lesson.videoUrl}
+              />
 
               {blocks.length > 0 && (
                 <div className="lesson__text">
