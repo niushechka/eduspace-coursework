@@ -262,7 +262,7 @@ export default function TestRunner({
 
       {invalid && (
         <p className="runner__invalid" role="status">
-          Вы покидали страницу теста: нарушение зафиксировано и видно преподавателю. Попытка не будет засчитана.
+          Попытка не будет засчитана
         </p>
       )}
 
@@ -388,11 +388,8 @@ export default function TestRunner({
               }
             }}
           >
-            <h2 id="notice-title" className="notice__title">
-              Вы покинули страницу теста
-            </h2>
-            <p className="notice__text">
-              Нарушение зафиксировано и будет видно преподавателю. Попытка не будет засчитана.
+            <p id="notice-title" className="notice__text">
+              Попытка не будет засчитана
             </p>
             <Button ref={noticeButtonRef} kind="dark" onClick={() => setReturnNotice(false)}>
               Понятно, продолжить
