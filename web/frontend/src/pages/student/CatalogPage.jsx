@@ -328,7 +328,7 @@ export default function CatalogPage({ tab = 'catalog' }) {
   })
 
   return (
-    <PageShell>
+    <PageShell publicChrome={tab === 'catalog'}>
       <PageHeader
         title="Курсы"
         sub="Запись подтверждает преподаватель курса — обычно в течение дня"

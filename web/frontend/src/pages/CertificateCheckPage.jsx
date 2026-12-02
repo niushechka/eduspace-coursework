@@ -69,7 +69,7 @@ export default function CertificateCheckPage() {
     : []
 
   return (
-    <PageShell>
+    <PageShell publicChrome>
       <section className="certcheck__intro">
         <Eyebrow>Публичная проверка</Eyebrow>
         <h1 className="certcheck__title">Проверка сертификата</h1>
