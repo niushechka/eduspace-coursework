@@ -382,10 +382,19 @@ function TestScreen({ courseId, testId, execute }) {
 
   const openAttemptReview = async (attemptId) => {
     if (loadingAttemptId) return
+    const listed = finishedAttempts.find((a) => a.id === attemptId)
+    if (listed?.invalid) {
+      setActionError('Разбор недоступен: попытка не засчитана из‑за нарушения правил')
+      return
+    }
     setActionError('')
     setLoadingAttemptId(attemptId)
     try {
       const result = await attemptsApi.getAttempt(attemptId)
+      if (result?.attempt?.invalid) {
+        setActionError('Разбор недоступен: попытка не засчитана из‑за нарушения правил')
+        return
+      }
       setView({ stage: 'result', result })
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Не удалось загрузить разбор попытки')
@@ -562,15 +571,21 @@ function TestScreen({ courseId, testId, execute }) {
     <Tag key="s" tone={attempt.passed ? 'blue' : 'truffle'}>
       {attempt.invalid ? 'Не засчитан' : attempt.passed ? 'Зачтено' : 'Не зачтено'}
     </Tag>,
-    <Button
-      key="b"
-      kind="ghost"
-      size="sm"
-      disabled={loadingAttemptId === attempt.id}
-      onClick={() => openAttemptReview(attempt.id)}
-    >
-      {loadingAttemptId === attempt.id ? 'Открываем…' : 'Разбор'}
-    </Button>,
+    attempt.invalid ? (
+      <span key="b" className="test__review-blocked" title="Попытка не засчитана — разбор недоступен">
+        Недоступно
+      </span>
+    ) : (
+      <Button
+        key="b"
+        kind="ghost"
+        size="sm"
+        disabled={loadingAttemptId === attempt.id}
+        onClick={() => openAttemptReview(attempt.id)}
+      >
+        {loadingAttemptId === attempt.id ? 'Открываем…' : 'Разбор'}
+      </Button>
+    ),
   ])
 
   const rules = [

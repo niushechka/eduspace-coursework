@@ -271,6 +271,8 @@ describe('нарушения при прохождении', () => {
     assert.equal(view.body.violations.length, 2)
 
     const own = await client.get(`/api/attempts/${id}`, { token: student })
+    assert.equal(own.body.reviewAvailable, false)
+    assert.deepEqual(own.body.questions, [], 'недействительная попытка: студенту вопросы не отдаём')
     assert.ok(!JSON.stringify(own.body).includes('Пояснение'))
   })
 

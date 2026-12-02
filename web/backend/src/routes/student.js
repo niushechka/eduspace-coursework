@@ -536,6 +536,7 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
   /**
    * Полное представление попытки для пользователя. Студент видит свои ответы; верные варианты,
    * признак верности и пояснения — только если по тесту уже есть зачтённая попытка.
+   * Недействительная попытка (нарушение правил) — студенту вопросы и ответы не отдаются.
    * Преподаватель (владелец курса) и админ видят всё, включая нарушения и время по вопросам.
    */
   async function attemptView(user, attemptId) {
@@ -554,7 +555,17 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
 
     if (user.role === 'student') {
       if (attempt.studentId !== user.id) throw notFound('Попытка не найдена')
-      const reveal = attempt.status !== 'in_progress' && !attempt.invalid && (await hasPassedTest(prisma, user.id, attempt.testId))
+      // при нарушении правил разбор закрыт целиком — ни текстов вопросов, ни выбранных ответов
+      if (attempt.invalid) {
+        return {
+          attempt: summary,
+          test: testDto(attempt.test),
+          questions: [],
+          reviewAvailable: false,
+          violations: attempt.violations.map(toViolationDto),
+        }
+      }
+      const reveal = attempt.status !== 'in_progress' && (await hasPassedTest(prisma, user.id, attempt.testId))
       return {
         attempt: summary,
         test: testDto(attempt.test),

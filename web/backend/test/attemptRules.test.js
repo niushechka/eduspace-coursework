@@ -42,12 +42,13 @@ const testInfo = async () => (await client.get(`/api/tests/${f.test.id}`, { toke
 const courseView = async () => (await client.get(`/api/student/courses/${f.course.id}`, { token: student })).body
 
 describe('попытка с нарушением правил — не учитывается нигде', () => {
-  it('ответ студенту: «Не засчитан — нарушение правил», причина, нарушения, без правильных ответов и балла', async () => {
+  it('ответ студенту: «Не засчитан — нарушение правил», причина, нарушения, без вопросов/ответов и балла', async () => {
     const { id, finish } = await invalidAttempt(f.right)
     // после зачёта (новую попытку после него начать нельзя) разбор по недействительной попытке всё равно закрыт
     await takeTest(client, student, f.test.id, f.right)
     const afterPass = await client.get(`/api/attempts/${id}`, { token: student })
     assert.equal(afterPass.body.reviewAvailable, false)
+    assert.deepEqual(afterPass.body.questions, [])
     assert.ok(!JSON.stringify(afterPass.body).includes('isCorrect'))
     const body = finish.body
     assert.equal(body.attempt.invalid, true)
@@ -59,6 +60,7 @@ describe('попытка с нарушением правил — не учит�
     assert.equal(body.violations.length, 1)
     assert.equal(body.violations[0].type, 'tab_hidden')
     assert.equal(body.reviewAvailable, false)
+    assert.deepEqual(body.questions, [], 'студенту не отдаём тексты вопросов и ответы')
     const raw = JSON.stringify(body)
     assert.ok(!raw.includes('isCorrect') && !raw.includes('explanation') && !raw.includes('Пояснение'), 'правильные ответы не отдаются')
   })
@@ -137,6 +139,7 @@ describe('попытка с нарушением правил — не учит�
     assert.equal(ok.finish.body.attempt.passed, true)
     const review = await client.get(`/api/attempts/${bad.id}`, { token: student })
     assert.equal(review.body.reviewAvailable, false)
+    assert.deepEqual(review.body.questions, [])
     assert.ok(!JSON.stringify(review.body).includes('isCorrect'))
 
     const info = await testInfo()

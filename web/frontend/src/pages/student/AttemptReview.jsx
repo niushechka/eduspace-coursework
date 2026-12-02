@@ -16,10 +16,22 @@ const joinCorrect = (options = []) => {
 
 /**
  * Разбор попытки строго по данным сервера:
- * - если reviewAvailable === true (есть зачтённая попытка): ошибки с верным ответом и пояснением;
- * - если reviewAvailable === false: только ответы студента, без правильных ответов, пояснений и пометок верно/неверно.
+ * - invalid: вопросы и ответы скрыты (попытка не засчитана из‑за нарушения правил);
+ * - reviewAvailable === true (есть зачтённая попытка): ошибки с верным ответом и пояснением;
+ * - reviewAvailable === false: только ответы студента, без правильных ответов, пояснений и пометок верно/неверно.
  */
 export default function AttemptReview({ questions = [], reviewAvailable = false, invalid = false, passPercent }) {
+  if (invalid) {
+    return (
+      <CopyGuard className="review">
+        <SectionTitle>Разбор ответов</SectionTitle>
+        <Card>
+          Попытка не будет засчитана из‑за нарушения правил. Просмотр вопросов и ответов недоступен.
+        </Card>
+      </CopyGuard>
+    )
+  }
+
   if (!Array.isArray(questions) || questions.length === 0) {
     return (
       <CopyGuard className="review">
@@ -34,10 +46,7 @@ export default function AttemptReview({ questions = [], reviewAvailable = false,
       <CopyGuard className="review">
         <SectionTitle>Ваши ответы</SectionTitle>
         <p className="review__hint" role="status">
-          {invalid
-            ? 'Правильные ответы недоступны: попытка не засчитана из-за нарушения правил. Они станут доступны после сдачи теста с проходным баллом ('
-            : 'Правильные ответы станут доступны после сдачи теста с проходным баллом ('}
-          {passPercent}%).
+          Правильные ответы станут доступны после сдачи теста с проходным баллом ({passPercent}%).
         </p>
         <ol className="mistakes">
           {questions.map((question, index) => (
