@@ -177,8 +177,21 @@ export function toTeacherModule(mod) {
   }
 }
 
-export function toTeacherCourse(apiCourse, modules = []) {
+function teacherCountsFromApi(apiCourse) {
+  if (apiCourse?.counts) return apiCourse.counts
+  if (apiCourse?.lessonsCount == null && apiCourse?.testsCount == null && apiCourse?.homeworksCount == null) {
+    return null
+  }
   return {
+    lessons: apiCourse.lessonsCount ?? 0,
+    tests: apiCourse.testsCount ?? 0,
+    homework: apiCourse.homeworksCount ?? 0,
+  }
+}
+
+/** Курс API → кабинет преподавателя. modules передавать только когда структура реально загружена. */
+export function toTeacherCourse(apiCourse, modules) {
+  const course = {
     id: apiCourse.id,
     slug: apiCourse.slug ?? String(apiCourse.id),
     title: apiCourse.title,
@@ -194,11 +207,12 @@ export function toTeacherCourse(apiCourse, modules = []) {
     unblockRequest: apiCourse.unblockRequest ?? null,
     unblockRequestPending: Boolean(apiCourse.unblockRequestPending ?? apiCourse.unblockRequest),
     cover: apiCourse.cover ?? apiCourse.id % 6,
-    counts: apiCourse.counts ?? null,
+    counts: teacherCountsFromApi(apiCourse),
     studentsCount: apiCourse.studentsCount ?? 0,
     pendingRequests: apiCourse.pendingRequests ?? 0,
-    modules: (modules ?? []).map(toTeacherModule),
   }
+  if (modules !== undefined) course.modules = (modules ?? []).map(toTeacherModule)
+  return course
 }
 
 export function toAdminCourse(apiCourse) {

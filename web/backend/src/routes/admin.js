@@ -10,6 +10,7 @@ import {
 } from '../validation.js'
 import { COURSE_STATUS_LABEL, displayStatus, slugify, teacherName, toUnblockRequestDto } from '../services/dto.js'
 import { optInt, optString, parseCourseFields } from '../services/editor.js'
+import { resolveCourseHours } from '../services/courseDuration.js'
 import { fullName } from '../services/names.js'
 import { notify } from '../services/notifications.js'
 import { parseLimit, parsePage } from '../services/pagination.js'
@@ -290,11 +291,18 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     modules: {
       orderBy: [{ orderIndex: 'asc' }, { id: 'asc' }],
       include: {
-        lessons: { orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, isBlocked: true, blockReason: true } },
+        lessons: {
+          orderBy: { orderIndex: 'asc' },
+          select: { id: true, title: true, durationMin: true, isBlocked: true, blockReason: true },
+        },
         _count: { select: { tests: true, homeworks: true } },
       },
     },
-    lessons: { where: { moduleId: null }, orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, isBlocked: true, blockReason: true } },
+    lessons: {
+      where: { moduleId: null },
+      orderBy: { orderIndex: 'asc' },
+      select: { id: true, title: true, durationMin: true, isBlocked: true, blockReason: true },
+    },
     unblockRequests: {
       where: { status: 'pending' },
       orderBy: { createdAt: 'desc' },
@@ -328,7 +336,10 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       students: c._count.enrollments,
       cover: c.cover,
       level: c.level,
-      hours: c.durationHours,
+      hours: resolveCourseHours(
+        c.durationHours,
+        [...c.modules.flatMap((m) => m.lessons), ...c.lessons].reduce((sum, l) => sum + (l.durationMin ?? 0), 0),
+      ),
       status,
       statusLabel: COURSE_STATUS_LABEL[status],
       isBlocked: c.isBlocked,

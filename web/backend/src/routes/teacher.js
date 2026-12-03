@@ -5,7 +5,15 @@ import express, { Router } from 'express'
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.js'
 import { toId } from '../validation.js'
 import { requireManagedCourse } from '../services/access.js'
-import { courseInclude, COURSE_STATUS_LABEL, displayStatus, toCourseDto, toUnblockRequestDto } from '../services/dto.js'
+import { fillCourseHoursFromLessons } from '../services/courseDuration.js'
+import {
+  courseInclude,
+  COURSE_STATUS_LABEL,
+  displayStatus,
+  toCourseCounts,
+  toCourseDto,
+  toUnblockRequestDto,
+} from '../services/dto.js'
 import {
   byOrder, itemDto, loadEditorTree, parseCourseFields, parseHomeworkFields, parseLessonFields, parseQuestion,
   parseTestFields, publishIssues, optInt, optString,
@@ -59,6 +67,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
 
   const courseView = (course, pendingUnblock = null) => ({
     ...toCourseDto(course),
+    counts: toCourseCounts(course) ?? { lessons: 0, tests: 0, homework: 0 },
     status: course.status,
     displayStatus: displayStatus(course),
     statusLabel: COURSE_STATUS_LABEL[displayStatus(course)],
@@ -76,10 +85,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
     const courses = await prisma.course.findMany({
       where: { teacherId: req.user.id },
       orderBy: { id: 'asc' },
-      include: {
-        ...courseInclude,
-        _count: { select: { lessons: true, tests: true, homeworks: true, enrollments: { where: { status: { in: ['active', 'completed'] } } } } },
-      },
+      include: courseInclude,
     })
     const [pending, unblockPending] = await Promise.all([
       prisma.enrollment.groupBy({
@@ -97,7 +103,6 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
     res.json({
       items: courses.map((c) => ({
         ...courseView(c, unblockBy.get(c.id) ?? null),
-        counts: { lessons: c._count.lessons, tests: c._count.tests, homework: c._count.homeworks },
         pendingRequests: pendingBy.get(c.id) ?? 0,
       })),
     })
@@ -295,6 +300,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
         data: { ...spec.defaults, ...parsed, courseId: module.courseId, moduleId: module.id, orderIndex: await nextOrder(module.id) },
         ...(include ? { include } : {}),
       })
+      if (kind === 'lesson') await fillCourseHoursFromLessons(prisma, module.courseId)
       res.status(201).json({ item: itemDto[kind](item) })
     })
 
@@ -314,6 +320,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
         await deleteStoredLessonVideo(config, item)
       }
       const updated = await prisma[model].update({ where: { id: item.id }, data, ...(include ? { include } : {}) })
+      if (kind === 'lesson' && data.durationMin !== undefined) await fillCourseHoursFromLessons(prisma, item.courseId)
       res.json({ item: itemDto[kind](updated) })
     })
 
@@ -328,6 +335,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
       if (kind === 'lesson') await deleteStoredLessonVideo(config, item)
       await prisma[model].delete({ where: { id: item.id } })
       if (item.moduleId) await renumberModule(item.moduleId)
+      if (kind === 'lesson') await fillCourseHoursFromLessons(prisma, item.courseId)
       res.status(204).end()
     })
 
@@ -373,6 +381,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
         ...(durationMin !== null ? { durationMin } : {}),
       },
     })
+    if (durationMin !== null) await fillCourseHoursFromLessons(prisma, lesson.courseId)
     res.json({
       item: itemDto.lesson(updated),
       limits: { maxMb: MAX_VIDEO_MB, extensions: VIDEO_EXTENSIONS },

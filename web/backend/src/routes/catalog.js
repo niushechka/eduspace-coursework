@@ -177,7 +177,11 @@ export function createCatalogRouter({ prisma, authenticate }) {
       },
       include: {
         ...courseInclude,
-        lessons: { where: { isBlocked: false }, orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, orderIndex: true } },
+        lessons: {
+          where: { isBlocked: false },
+          orderBy: { orderIndex: 'asc' },
+          select: { id: true, title: true, orderIndex: true, durationMin: true },
+        },
         tests: { orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, timeLimitMin: true, maxAttempts: true } },
         homeworks: { orderBy: { orderIndex: 'asc' }, select: { id: true, title: true, deadline: true, maxScore: true } },
       },

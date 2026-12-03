@@ -34,11 +34,15 @@ export const gradableItems = (course) => courseItems(course).filter((item) => it
 export const itemMax = (item) =>
   item.type === 'homework' ? Number(item.max) || 0 : (item.questions?.length ?? (Number(item.max) || 0))
 
+/** Счётчики уроков / тестов / ДЗ: из структуры курса, иначе из API `counts`. */
 export function courseCounts(course) {
+  if (Array.isArray(course?.modules)) {
+    const items = courseItems(course)
+    const count = (type) => items.filter((item) => item.type === type).length
+    return { lessons: count('lesson'), tests: count('test'), homework: count('homework') }
+  }
   if (course?.counts) return course.counts
-  const items = courseItems(course)
-  const count = (type) => items.filter((item) => item.type === type).length
-  return { lessons: count('lesson'), tests: count('test'), homework: count('homework') }
+  return { lessons: 0, tests: 0, homework: 0 }
 }
 
 /** Доля набранного балла от 0 до 1 или null, если задание не сдано. */

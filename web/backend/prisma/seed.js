@@ -209,7 +209,17 @@ export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(
       where: { OR: [{ slug: c.slug }, { title: c.title, teacherId: users[c.teacher].id }] },
       include: { _count: { select: { modules: true } } },
     })
-    if (existing && !reset && existing.slug === c.slug && existing._count.modules > 0) continue
+    if (existing && !reset && existing.slug === c.slug && existing._count.modules > 0) {
+      // Раньше сид полностью пропускал существующий курс — после миграции с DEFAULT 0
+      // duration_hours так и оставался 0. Обновляем метаданные без сброса прогресса.
+      if (existing.durationHours !== c.hours || existing.level !== c.level || existing.cover !== c.cover) {
+        await prisma.course.update({
+          where: { id: existing.id },
+          data: { durationHours: c.hours, level: c.level, cover: c.cover },
+        })
+      }
+      continue
+    }
     // курс старого формата (без модулей/ссылки) или принудительный сброс — пересоздаём
     if (existing) await prisma.course.delete({ where: { id: existing.id } })
     created[c.slug] = await createCourse(prisma, c, { users, categories })
@@ -461,9 +471,9 @@ async function seedStudentState(prisma, created, users) {
     }
   }
 
-  // --- Заявки на курсы
-  for (const [student, slug, days] of D.REQUESTS) {
-    if (created[slug]) await enroll(created[slug], student, 'pending', daysAgo(days))
+  // --- Заявки на курсы (дата = момент подачи заявки, не «1 декабря» от daysAgo(2))
+  for (const [student, slug, hours] of D.REQUESTS) {
+    if (created[slug]) await enroll(created[slug], student, 'pending', hoursAgo(hours))
   }
 
   // --- Студентка Анна Гуща: python (student.js), sql (пройден полностью), заявка на algo
@@ -491,7 +501,7 @@ async function seedStudentState(prisma, created, users) {
     // SQL пройден полностью: все уроки, тесты (9/10 за 940 с) и ДЗ (явные работы выше)
     await completeCourse(created.sql, 's1', { base: at('2026-11-10T19:02'), correct: 9, withHomework: false })
   }
-  if (created.algo) await enroll(created.algo, 's1', 'pending', daysAgo(2))
+  if (created.algo) await enroll(created.algo, 's1', 'pending', hoursAgo(8))
   if (created.react) {
     await enroll(created.react, 's3', 'active', daysAgo(25))
     await markLessons(created.react, 's3', ['g1-l1', 'g1-l2', 'g1-l3'], (i) => daysAgo(6 - i))

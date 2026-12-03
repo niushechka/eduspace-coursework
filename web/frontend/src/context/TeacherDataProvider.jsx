@@ -158,11 +158,13 @@ export default function TeacherDataProvider({ children }) {
         const existing = prev.data.courseDetails[id]
         if (!existing) return prev
         const updated = updater(existing)
+        const counts = courseCounts(updated)
         return {
           ...prev,
           data: {
             ...prev.data,
-            courseDetails: { ...prev.data.courseDetails, [id]: updated },
+            courses: prev.data.courses.map((c) => (c.id === id ? { ...c, counts } : c)),
+            courseDetails: { ...prev.data.courseDetails, [id]: { ...updated, counts } },
           },
         }
       })
@@ -259,9 +261,18 @@ export default function TeacherDataProvider({ children }) {
             ...prev.data,
             courses: [
               ...prev.data.courses,
-              { ...created, counts: { lessons: 0, tests: 0, homework: 0 }, studentsCount: 0, pendingRequests: 0 },
+              {
+                ...created,
+                counts: created.counts ?? { lessons: 0, tests: 0, homework: 0 },
+                studentsCount: created.studentsCount ?? 0,
+                pendingRequests: 0,
+                modules: undefined,
+              },
             ],
-            courseDetails: { ...prev.data.courseDetails, [created.id]: created },
+            courseDetails: {
+              ...prev.data.courseDetails,
+              [created.id]: { ...created, modules: created.modules ?? [] },
+            },
           },
         }
       })
@@ -282,9 +293,26 @@ export default function TeacherDataProvider({ children }) {
           ...prev,
           data: {
             ...prev.data,
-            courses: prev.data.courses.map((c) => (c.id === id ? { ...c, ...updated, counts: c.counts } : c)),
+            courses: prev.data.courses.map((c) =>
+              c.id === id
+                ? {
+                    ...c,
+                    ...updated,
+                    counts: updated.counts ?? c.counts,
+                    modules: undefined,
+                  }
+                : c,
+            ),
             courseDetails: prevDetail
-              ? { ...prev.data.courseDetails, [id]: { ...prevDetail, ...updated, modules: prevDetail.modules } }
+              ? {
+                  ...prev.data.courseDetails,
+                  [id]: {
+                    ...prevDetail,
+                    ...updated,
+                    counts: updated.counts ?? prevDetail.counts,
+                    modules: prevDetail.modules,
+                  },
+                }
               : prev.data.courseDetails,
           },
         }
