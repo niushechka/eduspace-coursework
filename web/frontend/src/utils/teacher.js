@@ -113,23 +113,88 @@ export function passTone(ratio, { isTest = false, passed } = {}) {
 
 export const formatScore = (value) => value.toFixed(1).replace('.', ',')
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
+/** Максимальный горизонт дедлайна ДЗ от текущей даты (МСК). */
+export const MAX_DEADLINE_YEARS = 5
+
+/** Сегодняшняя календарная дата в Москве в формате YYYY-MM-DD. */
+export function moscowDateString(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(date)
+}
+
+/** YYYY-MM-DD через N лет от «сегодня» по Москве (для max у input[type=date]). */
+export function moscowDateYearsFromNow(years = MAX_DEADLINE_YEARS, date = new Date()) {
+  const [y, m, d] = moscowDateString(date).split('-').map(Number)
+  const next = new Date(Date.UTC(y + years, m - 1, d))
+  const yyyy = String(next.getUTCFullYear()).padStart(4, '0')
+  const mm = String(next.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(next.getUTCDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+/** Проверяет, что строка — реальная календарная дата YYYY-MM-DD. */
+export function isValidDateOnly(value) {
+  const raw = String(value ?? '').trim()
+  if (!DATE_ONLY_RE.test(raw)) return false
+  const [y, m, d] = raw.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+}
+
 /** Преобразует ISO-дату или YYYY-MM-DD в значение для input[type=date] (часовой пояс Москвы). */
 export function toDateInputValue(iso) {
   if (!iso) return ''
   const raw = String(iso).trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw
+  if (DATE_ONLY_RE.test(raw)) return isValidDateOnly(raw) ? raw : ''
   const date = new Date(raw)
   if (Number.isNaN(date.getTime())) return ''
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(date)
+  return moscowDateString(date)
 }
 
 /** Дата из input[type=date] или ISO → «15 декабря 2026». */
 export function formatDue(iso) {
   if (!iso) return '—'
   const raw = String(iso).trim()
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00`) : new Date(raw)
+  const date = DATE_ONLY_RE.test(raw) ? new Date(`${raw}T00:00:00`) : new Date(raw)
   if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Moscow' })
+}
+
+/** ISO-дата заявки → «3 дек» (календарный день по Москве). */
+export function formatShortDate(iso) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return date
+    .toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', timeZone: 'Europe/Moscow' })
+    .replace(/\.$/, '')
+}
+
+/**
+ * Ошибка дедлайна ДЗ или '' если дата допустима.
+ * Для YYYY-MM-DD срок — конец этого дня по Москве; нельзя прошлое и дальше MAX_DEADLINE_YEARS лет.
+ */
+export function dueError(value, { required = true, now = new Date() } = {}) {
+  const raw = String(value ?? '').trim()
+  if (!raw) return required ? 'Укажите дедлайн' : ''
+  if (DATE_ONLY_RE.test(raw)) {
+    if (!isValidDateOnly(raw)) return 'Некорректная дата дедлайна'
+    const today = moscowDateString(now)
+    if (raw < today) return 'Дедлайн не может быть в прошлом'
+    if (raw > moscowDateYearsFromNow(MAX_DEADLINE_YEARS, now)) {
+      return `Дедлайн слишком далёкий — не дальше ${MAX_DEADLINE_YEARS} лет`
+    }
+    return ''
+  }
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) return 'Некорректная дата дедлайна'
+  if (date.getTime() < now.getTime()) return 'Дедлайн не может быть в прошлом'
+  const max = new Date(now)
+  max.setFullYear(max.getFullYear() + MAX_DEADLINE_YEARS)
+  if (date.getTime() > max.getTime()) {
+    return `Дедлайн слишком далёкий — не дальше ${MAX_DEADLINE_YEARS} лет`
+  }
+  return ''
 }
 
 /* ---------- Валидация ---------- */

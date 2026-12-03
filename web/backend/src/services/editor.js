@@ -79,11 +79,62 @@ export function parseLessonFields(body, { create }) {
   return data
 }
 
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/
+const MAX_DEADLINE_YEARS = 5
+
+const isValidDateOnly = (raw) => {
+  if (!DATE_ONLY_RE.test(raw)) return false
+  const [y, m, d] = raw.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+}
+
+const moscowDateString = (date = new Date()) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow' }).format(date)
+
+const moscowDateYearsFromNow = (years = MAX_DEADLINE_YEARS, date = new Date()) => {
+  const [y, m, d] = moscowDateString(date).split('-').map(Number)
+  const next = new Date(Date.UTC(y + years, m - 1, d))
+  const yyyy = String(next.getUTCFullYear()).padStart(4, '0')
+  const mm = String(next.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(next.getUTCDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
 const parseDeadline = (value) => {
   if (value === null || value === '') return null
+  const raw = String(value).trim()
+  const now = new Date()
   // «2026-12-05» (поле даты) — конец дня по Москве, иначе полноценная ISO-дата
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? new Date(`${value}T23:59:00+03:00`) : new Date(value)
-  if (Number.isNaN(date.getTime())) throw badRequest('Проверьте правильность заполнения полей', { due: 'Некорректная дата дедлайна' })
+  if (DATE_ONLY_RE.test(raw)) {
+    if (!isValidDateOnly(raw)) {
+      throw badRequest('Проверьте правильность заполнения полей', { due: 'Некорректная дата дедлайна' })
+    }
+    const today = moscowDateString(now)
+    if (raw < today) {
+      throw badRequest('Проверьте правильность заполнения полей', { due: 'Дедлайн не может быть в прошлом' })
+    }
+    if (raw > moscowDateYearsFromNow(MAX_DEADLINE_YEARS, now)) {
+      throw badRequest('Проверьте правильность заполнения полей', {
+        due: `Дедлайн слишком далёкий — не дальше ${MAX_DEADLINE_YEARS} лет`,
+      })
+    }
+    return new Date(`${raw}T23:59:00+03:00`)
+  }
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) {
+    throw badRequest('Проверьте правильность заполнения полей', { due: 'Некорректная дата дедлайна' })
+  }
+  if (date.getTime() < now.getTime()) {
+    throw badRequest('Проверьте правильность заполнения полей', { due: 'Дедлайн не может быть в прошлом' })
+  }
+  const max = new Date(now)
+  max.setFullYear(max.getFullYear() + MAX_DEADLINE_YEARS)
+  if (date.getTime() > max.getTime()) {
+    throw badRequest('Проверьте правильность заполнения полей', {
+      due: `Дедлайн слишком далёкий — не дальше ${MAX_DEADLINE_YEARS} лет`,
+    })
+  }
   return date
 }
 
@@ -94,7 +145,13 @@ export function parseHomeworkFields(body, { create }) {
   const description = optString(body, 'description', { max: 10_000, label: 'Описание' })
   if (description !== undefined) data.description = description
   const dueKey = ['due', 'deadline'].find((k) => body[k] !== undefined)
-  if (dueKey) data.deadline = parseDeadline(body[dueKey])
+  if (dueKey) {
+    // Пустой due/deadline при сохранении не молча обнуляем — дедлайн обязателен (как на клиенте).
+    if (body[dueKey] === null || body[dueKey] === '') {
+      throw badRequest('Проверьте правильность заполнения полей', { due: 'Укажите дедлайн' })
+    }
+    data.deadline = parseDeadline(body[dueKey])
+  }
   const max = optInt(body, 'max', 1, 100, 'Максимальный балл', ['maxScore'])
   if (max !== undefined) data.maxScore = max
   if (body.requirements !== undefined) {
@@ -232,9 +289,20 @@ export function publishIssues(course, tree) {
   const items = tree.flatMap((m) => m.items)
   if (!items.some((i) => i.type === 'lesson')) issues.push('Добавьте в курс хотя бы один урок')
   const label = { homework: 'ДЗ', test: 'Тест' }
+  const today = moscowDateString()
   for (const item of items) {
-    if (item.type === 'homework' && (!item.description.trim() || !item.due)) {
-      issues.push(`${label.homework} «${item.title}»: заполните обязательные поля`)
+    if (item.type === 'homework') {
+      const dueRaw = item.due == null ? '' : String(item.due).trim()
+      const dueDay = DATE_ONLY_RE.test(dueRaw)
+        ? dueRaw
+        : dueRaw
+          ? moscowDateString(new Date(dueRaw))
+          : ''
+      if (!item.description.trim() || !dueDay) {
+        issues.push(`${label.homework} «${item.title}»: заполните обязательные поля`)
+      } else if (dueDay < today) {
+        issues.push(`${label.homework} «${item.title}»: дедлайн не может быть в прошлом`)
+      }
     }
     if (item.type === 'test' && item.questions.length === 0) issues.push(`${label.test} «${item.title}»: нет вопросов`)
   }

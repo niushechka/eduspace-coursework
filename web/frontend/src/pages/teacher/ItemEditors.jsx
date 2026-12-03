@@ -12,7 +12,12 @@ import Eyebrow from '../../components/Eyebrow'
 import Field from '../../components/Field'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { ANSWER_FORMATS, normalizeFormats } from '../../utils/answerFormats'
-import { validateHomework, validateLesson } from '../../utils/teacher'
+import {
+  moscowDateString,
+  moscowDateYearsFromNow,
+  validateHomework,
+  validateLesson,
+} from '../../utils/teacher'
 
 /** Общая шапка редактора: подпись типа, название и удаление элемента. */
 export function EditorHead({ eyebrow, color, title, onDelete, readOnly, deleteLabel }) {
@@ -157,12 +162,19 @@ export function LessonEditor({ item, readOnly, onSave, onDelete, onUploadVideo, 
       />
       <fieldset className="editor__set" disabled={readOnly || saving || videoBusy}>
         <div className="editor__row">
-          <Field label="Название урока" value={values.title} onChange={setValue('title')} error={errors.title} />
+          <Field
+            label="Название урока"
+            maxLength={200}
+            value={values.title}
+            onChange={setValue('title')}
+            error={errors.title}
+          />
           <Field
             className="editor__narrow"
             label="Длительность, мин"
             type="number"
             min="1"
+            max="600"
             inputMode="numeric"
             value={values.minutes}
             onChange={setValue('minutes')}
@@ -316,7 +328,6 @@ export function HomeworkEditor({ item, readOnly, onSave, onDelete }) {
     event.preventDefault()
     if (saving) return
     const nextErrors = validateHomework(values)
-    if (values.answerFormats.length === 0) nextErrors.answerFormats = 'Выберите хотя бы один формат ответа'
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
     setSaving(true)
@@ -360,22 +371,39 @@ export function HomeworkEditor({ item, readOnly, onSave, onDelete }) {
           onDelete={onDelete}
         />
         <fieldset className="editor__set" disabled={readOnly || saving}>
-          <Field label="Название" value={values.title} onChange={setValue('title')} error={errors.title} />
+          <Field
+            label="Название"
+            maxLength={200}
+            value={values.title}
+            onChange={setValue('title')}
+            error={errors.title}
+          />
           <Field
             multiline
             rows={6}
             label="Условие задания"
+            maxLength={10_000}
             value={values.description}
             onChange={setValue('description')}
             error={errors.description}
           />
           <div className="editor__row">
-            <Field label="Дедлайн" type="date" value={values.due} onChange={setValue('due')} error={errors.due} />
+            <Field
+              label="Дедлайн"
+              type="date"
+              value={values.due}
+              onChange={setValue('due')}
+              error={errors.due}
+              min={moscowDateString()}
+              max={moscowDateYearsFromNow()}
+              required
+            />
             <Field
               className="editor__narrow"
               label="Максимальный балл"
               type="number"
               min="1"
+              max="100"
               inputMode="numeric"
               value={values.max}
               onChange={setValue('max')}
