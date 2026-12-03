@@ -7,7 +7,7 @@ const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
 // Адрес, на который уходят обращения (открывается почтовый клиент пользователя).
-const SUPPORT_EMAIL = 'support@eduspace.ru'
+const SUPPORT_EMAIL = 'niushechka1@gmail.com'
 const MESSAGE_MIN = 10
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -149,7 +149,7 @@ export default function ContactDialog({ onClose }) {
         </form>
 
         <p className="contact-dialog__alt">
-          Или напишите на <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+          Или напишите на <a href={`mailto:${SUPPORT_EMAIL}`}>support@eduspace.ru</a>
         </p>
       </div>
     </div>
