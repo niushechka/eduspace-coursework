@@ -306,11 +306,25 @@ describe('кабинет преподавателя: студенты, рабо�
     const patch = (body) => client.patch(`/api/teacher/submissions/${id}`, body, { token: teacher })
 
     assert.equal((await patch({ status: 'accepted', grade: 11 })).status, 400, 'балл выше максимума')
+    assert.equal((await patch({ status: 'accepted', grade: -1 })).status, 400, 'отрицательная оценка')
+    assert.equal((await patch({ status: 'accepted', grade: 8.5 })).status, 400, 'дробная оценка')
+    assert.equal((await patch({ status: 'accepted', grade: '8.0' })).status, 400, 'строка с десятичной точкой')
+    assert.equal((await patch({ status: 'accepted', grade: 'abc' })).status, 400, 'буквы в оценке')
     assert.equal((await patch({ status: 'accepted' })).status, 400, 'принять без оценки нельзя')
     assert.equal((await patch({ status: 'rework', grade: 4 })).status, 400, 'на доработку — нужен комментарий')
     const rework = await patch({ status: 'rework', grade: 4, feedback: 'Добавьте выводы' })
     assert.equal(rework.body.submission.status, 'rework')
     assert.equal(rework.body.submission.statusLabel, 'На доработку')
+
+    // Вкладка «Домашние задания» студента строится из /student/courses/:id —
+    // после возврата статус должен быть rework, а не исчезнуть / остаться review.
+    const courseView = await client.get(`/api/student/courses/${f.course.id}`, { token })
+    const hwItem = courseView.body.modules.flatMap((m) => m.items).find((i) => i.type === 'homework' && i.id === f.hw1.id)
+    assert.equal(hwItem?.submissionStatus, 'rework')
+    assert.equal(hwItem?.submissionLabel, 'На доработку')
+    const dash = await client.get('/api/student/dashboard', { token })
+    assert.ok(dash.body.stats.pendingHomework >= 1, 'ДЗ на доработку учитывается в счётчике')
+    assert.equal((await client.get(`/api/homeworks/${f.hw1.id}`, { token })).body.status, 'rework')
 
     const notes = await client.get('/api/notifications', { token })
     assert.match(notes.body.items[0].title, /возвращено на доработку/)

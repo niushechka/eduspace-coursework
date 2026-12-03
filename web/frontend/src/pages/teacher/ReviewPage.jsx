@@ -36,8 +36,15 @@ function ReviewForm({ submission, max, hasNext, onSave }) {
     const next = {}
     const text = grade.trim()
     if (verdict === 'accepted' && !text) next.grade = 'Поставьте оценку, чтобы принять работу'
-    else if (text && (!/^\d+$/.test(text) || Number(text) > max)) next.grade = `Целое число от 0 до ${max}`
-    if (verdict === 'rework' && !feedback.trim()) next.feedback = 'Объясните студенту, что нужно исправить'
+    else if (text) {
+      const value = /^\d+$/.test(text) ? Number(text) : NaN
+      if (!Number.isInteger(value) || value < 0 || value > max) {
+        next.grade = `Целое неотрицательное число от 0 до ${max}`
+      }
+    }
+    const comment = feedback.trim()
+    if (verdict === 'rework' && !comment) next.feedback = 'Объясните студенту, что нужно исправить'
+    else if (comment.length > 5000) next.feedback = 'Не более 5000 символов'
     setErrors(next)
     return Object.keys(next).length === 0
   }
@@ -111,6 +118,7 @@ function ReviewForm({ submission, max, hasNext, onSave }) {
         rows={4}
         className="verdict__comment"
         label="Комментарий студенту"
+        maxLength={5000}
         value={feedback}
         onChange={(event) => {
           setFeedback(event.target.value)

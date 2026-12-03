@@ -397,8 +397,17 @@ export function createTeacherPeopleRouter({ prisma, ownCourse }) {
     const max = submission.homework.maxScore
     let value = null
     if (grade !== undefined && grade !== null && grade !== '') {
-      value = Number(grade)
-      if (!Number.isInteger(value) || value < 0 || value > max) throw badRequest('Некорректная оценка', { grade: `Целое число от 0 до ${max}` })
+      // Только целые неотрицательные: отклоняем «8.0», «-1», «1e2», буквы и прочие символы.
+      const parsed =
+        typeof grade === 'number'
+          ? grade
+          : typeof grade === 'string' && /^\d+$/.test(grade.trim())
+            ? Number(grade.trim())
+            : NaN
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed > max) {
+        throw badRequest('Некорректная оценка', { grade: `Целое неотрицательное число от 0 до ${max}` })
+      }
+      value = parsed
     }
     if (status === 'accepted' && value === null) throw badRequest('Выставьте оценку', { grade: 'Обязательное поле' })
     const comment = typeof feedback === 'string' ? feedback.trim() : ''
