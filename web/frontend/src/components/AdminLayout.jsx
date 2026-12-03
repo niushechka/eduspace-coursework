@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAdminData } from '../context/useAdminData'
 import { useAuth } from '../context/useAuth'
 import { useAdminSearchIndex } from '../hooks/useCabinetSearchIndex'
+import { formatShortFio } from '../utils/format'
 import CabinetLayout from './CabinetLayout'
 import './teacher/teacher.css'
 import './admin/admin.css'
@@ -36,7 +37,7 @@ export default function AdminLayout({ children }) {
     <CabinetLayout
       menu={menu}
       user={{
-        name: `${user.firstName} ${user.lastName}`,
+        name: formatShortFio(user),
         roleLabel: 'Администратор',
         avatarUrl,
       }}

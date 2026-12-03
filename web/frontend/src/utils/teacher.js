@@ -15,8 +15,13 @@ export const submissionStatusMeta = {
 /** Короткий идентификатор для новых несохранённых вопросов/вариантов (вызывать из обработчиков, не из render). */
 export const uid = (prefix) => `${prefix}-${Math.random().toString(36).slice(2, 8)}`
 
-/** «Фамилия Имя Отчество» → «Фамилия Имя». */
-export const shortName = (name = '') => String(name).split(' ').slice(0, 2).join(' ')
+/** «Фамилия Имя Отчество» → «Фамилия И.О.» (без отчества — «Фамилия И.»). */
+export const shortName = (name = '') => {
+  const [last = '', first = '', middle = ''] = String(name).trim().split(/\s+/).filter(Boolean)
+  const initial = (part) => (part ? `${part[0].toLocaleUpperCase('ru-RU')}.` : '')
+  const initials = `${initial(first)}${initial(middle)}`
+  return [last, initials].filter(Boolean).join(' ')
+}
 
 export const typeLabels = { lesson: 'Урок', test: 'Тест', homework: 'ДЗ' }
 

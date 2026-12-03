@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { useTeacherData } from '../context/useTeacherData'
 import { useTeacherSearchIndex } from '../hooks/useCabinetSearchIndex'
+import { formatShortFio } from '../utils/format'
 import CabinetLayout from './CabinetLayout'
 import './teacher/teacher.css'
 
@@ -42,7 +43,7 @@ export default function TeacherLayout({ children }) {
     <CabinetLayout
       menu={menu}
       user={{
-        name: `${user.firstName} ${user.lastName}`,
+        name: formatShortFio(user),
         roleLabel: 'Преподаватель',
         avatarUrl,
       }}

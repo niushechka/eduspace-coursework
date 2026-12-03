@@ -59,6 +59,10 @@
   background: var(--pal);
   border: 1px solid var(--truffle-line);
   border-radius: var(--radius-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 
 .runner-notice__text {

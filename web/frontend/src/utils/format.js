@@ -1,3 +1,20 @@
+/** Буква с точкой: «Виктория» → «В.»; пустая строка → ''. */
+function nameInitial(part) {
+  const trimmed = String(part ?? '').trim()
+  return trimmed ? `${trimmed[0].toLocaleUpperCase('ru-RU')}.` : ''
+}
+
+/**
+ * Компактный вид ФИО в шапке и списках: «Фамилия И.О.».
+ * Без отчества — «Фамилия И.»; без имени — только фамилия (или инициалы, если фамилии нет).
+ */
+export function formatShortFio(user) {
+  if (!user) return ''
+  const last = String(user.lastName ?? '').trim()
+  const initials = `${nameInitial(user.firstName)}${nameInitial(user.middleName)}`
+  return [last, initials].filter(Boolean).join(' ')
+}
+
 /** Склонение по числу: plural(5, 'урок', 'урока', 'уроков') → «уроков». */
 export function plural(n, one, few, many) {
   const abs = Math.abs(n) % 100

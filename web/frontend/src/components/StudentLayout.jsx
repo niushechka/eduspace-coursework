@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { useStudentData } from '../context/useStudentData'
 import { useStudentSearchIndex } from '../hooks/useCabinetSearchIndex'
+import { formatShortFio } from '../utils/format'
 import CabinetLayout from './CabinetLayout'
 
 const inCourse = (pathname, segment) =>
@@ -52,7 +53,7 @@ export default function StudentLayout({ bare = false, children }) {
       menu={menu}
       bare={bare}
       user={{
-        name: `${user.firstName} ${user.lastName}`,
+        name: formatShortFio(user),
         roleLabel: 'Студент',
         avatarUrl,
       }}

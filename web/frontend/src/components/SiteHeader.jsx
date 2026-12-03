@@ -3,6 +3,7 @@ import Button from './Button'
 import { useAuth } from '../context/useAuth'
 import Logo from './Logo'
 import UserMenu from './UserMenu'
+import { formatShortFio } from '../utils/format'
 import { homePathFor } from '../utils/roles'
 import './SiteHeader.css'
 
@@ -14,10 +15,6 @@ const navItems = [
   { label: 'Преподаватели', to: '/teachers' },
   { label: 'Сертификаты', to: '/certificates' },
 ]
-
-/** «Фамилия И.» */
-const shortName = (user) =>
-  [user.lastName, user.firstName ? `${user.firstName[0]}.` : ''].filter(Boolean).join(' ')
 
 export default function SiteHeader() {
   const { user, logout, avatarUrl } = useAuth()
@@ -56,7 +53,7 @@ export default function SiteHeader() {
             <UserMenu
               variant="light"
               user={{
-                name: shortName(user),
+                name: formatShortFio(user),
                 roleLabel: roleLabels[user.role] ?? '',
                 avatarUrl,
               }}
