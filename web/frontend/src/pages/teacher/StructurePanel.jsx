@@ -78,8 +78,8 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
 
   const commitRename = () => {
     if (!renaming) return
-    const title = renaming.title.trim()
-    if (!title) return
+    const title = renaming.title.trim().replace(/\s+/g, ' ')
+    if (!title || title.length > 200) return
     const targetId = renaming.id
     void runAction(async () => {
       await renameModule(course.id, targetId, title)
@@ -227,12 +227,18 @@ export default function StructurePanel({ course, selectedKey, onSelect, onError,
                   <input
                     className="field__input module__input"
                     aria-label="Название модуля"
+                    maxLength={200}
                     value={renaming.title}
                     onChange={(event) => setRenaming({ id: module.id, title: event.target.value })}
                     autoFocus
                     onFocus={(event) => event.target.select()}
                   />
-                  <Button kind="dark" size="sm" type="submit" disabled={busy || !renaming.title.trim()}>
+                  <Button
+                    kind="dark"
+                    size="sm"
+                    type="submit"
+                    disabled={busy || !renaming.title.trim() || renaming.title.trim().length > 200}
+                  >
                     Готово
                   </Button>
                   <Button kind="ghost" size="sm" onClick={() => setRenaming(null)}>

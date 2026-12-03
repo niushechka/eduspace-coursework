@@ -145,12 +145,19 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
       />
 
       <fieldset className="editor__set" disabled={readOnly || saving}>
-        <Field label="Название теста" value={values.title} onChange={setValue('title')} error={errors.title} />
+        <Field
+          label="Название теста"
+          maxLength={200}
+          value={values.title}
+          onChange={setValue('title')}
+          error={errors.title}
+        />
         <div className="editor__row editor__row--three">
           <Field
             label="Время, мин"
             type="number"
             min="1"
+            max="300"
             inputMode="numeric"
             value={values.timeLimitMin}
             onChange={setValue('timeLimitMin')}
@@ -160,6 +167,7 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
             label="Попыток"
             type="number"
             min="1"
+            max="10"
             inputMode="numeric"
             value={values.maxAttempts}
             onChange={setValue('maxAttempts')}
@@ -169,6 +177,7 @@ export default function TestEditor({ item, readOnly, onSave, onDelete }) {
             label={`Проходной балл, из ${questions.length}`}
             type="number"
             min="1"
+            max={Math.max(questions.length, 1)}
             inputMode="numeric"
             value={values.passScore}
             onChange={setValue('passScore')}

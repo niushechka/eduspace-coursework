@@ -102,6 +102,7 @@ export default function CourseInfoForm({ initial, categories = [], submitLabel, 
           rows={5}
           label="Описание"
           name="description"
+          maxLength={5000}
           value={values.description}
           onChange={setValue('description')}
           error={errors.description}

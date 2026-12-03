@@ -377,6 +377,28 @@ describe('кабинет администратора', () => {
     const id = created.body.category.id
     assert.equal((await client.patch(`/api/admin/categories/${id}`, { description: '' }, { token: admin })).body.category.description, '')
     assert.equal((await client.patch(`/api/admin/categories/${f.category.id}`, { name: 'Маркетинг' }, { token: admin })).status, 409)
+
+    // Переименование существующей категории сразу видно в публичном каталоге и в курсах
+    const renamed = await client.patch(
+      `/api/admin/categories/${f.category.id}`,
+      { name: '1234567', description: f.category.description ?? '' },
+      { token: admin },
+    )
+    assert.equal(renamed.status, 200)
+    assert.equal(renamed.body.category.name, '1234567')
+    const publicCats = await client.get('/api/categories')
+    assert.equal(publicCats.status, 200)
+    assert.ok(publicCats.body.items.some((c) => c.id === f.category.id && c.name === '1234567'))
+    assert.ok(!publicCats.body.items.some((c) => c.id === f.category.id && c.name !== '1234567'))
+    const courses = await client.get('/api/courses?perPage=100')
+    const linked = courses.body.items.filter((c) => c.category?.id === f.category.id)
+    assert.ok(linked.length > 0)
+    assert.ok(linked.every((c) => c.category.name === '1234567'))
+    assert.equal(
+      (await client.patch(`/api/admin/categories/${f.category.id}`, { name: f.category.name }, { token: admin })).status,
+      200,
+    )
+
     assert.equal((await client.delete(`/api/admin/categories/${f.category.id}`, { token: admin })).body.error.code, 'CATEGORY_NOT_EMPTY')
     assert.equal((await client.delete(`/api/admin/categories/${id}`, { token: admin })).status, 204)
     assert.equal((await client.delete(`/api/admin/categories/${id}`, { token: admin })).status, 404)

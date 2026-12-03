@@ -513,7 +513,9 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     if (body.isBlocked !== undefined) {
       if (typeof body.isBlocked !== 'boolean') throw badRequest('Некорректное значение', { isBlocked: 'true или false' })
       const reason = optString(body, 'reason', { max: 1000, label: 'Причина' }) ?? ''
-      if (body.isBlocked && !reason) throw badRequest('Укажите причину блокировки', { reason: 'Обязательное поле' })
+      if (body.isBlocked && reason.length < 5) {
+        throw badRequest('Укажите причину блокировки', { reason: 'Укажите причину — не короче 5 символов' })
+      }
       data.isBlocked = body.isBlocked
       data.blockReason = body.isBlocked ? reason : null
     }
@@ -569,7 +571,9 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     const body = req.body ?? {}
     if (typeof body.isBlocked !== 'boolean') throw badRequest('Укажите isBlocked', { isBlocked: 'true или false' })
     const reason = optString(body, 'reason', { max: 1000, label: 'Причина' }) ?? ''
-    if (body.isBlocked && !reason) throw badRequest('Укажите причину блокировки', { reason: 'Обязательное поле' })
+    if (body.isBlocked && reason.length < 5) {
+      throw badRequest('Укажите причину блокировки', { reason: 'Укажите причину — не короче 5 символов' })
+    }
     const updated = await prisma.lesson.update({
       where: { id },
       data: { isBlocked: body.isBlocked, blockReason: body.isBlocked ? reason : null },

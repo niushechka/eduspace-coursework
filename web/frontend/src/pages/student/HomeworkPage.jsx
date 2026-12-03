@@ -368,7 +368,12 @@ function HomeworkScreen({ courseId, hwId, execute }) {
   const handleSubmit = async (event) => {
     event.preventDefault()
     if (submitting) return
-    const hasText = allowText && comment.trim().length > 0
+    const text = comment.trim()
+    if (text.length > 5000) {
+      setError('Текстовый ответ — не больше 5000 символов')
+      return
+    }
+    const hasText = allowText && text.length > 0
     const hasFiles = allowFile && files.length > 0
     if (!hasText && !hasFiles) {
       setError(
@@ -532,8 +537,13 @@ function HomeworkScreen({ courseId, hwId, execute }) {
                       className="hw__comment"
                       label={allowFile ? 'Текстовый ответ или комментарий' : 'Ваш ответ'}
                       placeholder={allowFile ? 'Что исправлено с прошлой попытки' : 'Введите ответ на задание'}
+                      maxLength={5000}
                       value={comment}
-                      onChange={(event) => setComment(event.target.value)}
+                      onChange={(event) => {
+                        setComment(event.target.value)
+                        setError('')
+                        setSent(false)
+                      }}
                     />
                   )}
 

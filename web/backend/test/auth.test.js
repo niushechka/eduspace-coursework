@@ -302,6 +302,10 @@ describe('профиль и смена пароля', () => {
 
     const bad = await c.patch('/api/auth/me', { firstName: '' }, { token })
     assert.equal(bad.status, 400)
+
+    const junk = await c.patch('/api/auth/me', { lastName: '......\\\\' }, { token })
+    assert.equal(junk.status, 400)
+    assert.match(junk.body.error.fields.lastName, /буквы и дефис/)
   })
 
   it('смена пароля: неверный текущий — 400, успех — остальные сессии отозваны', async () => {

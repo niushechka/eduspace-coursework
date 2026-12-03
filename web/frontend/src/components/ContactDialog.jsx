@@ -1,4 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import {
+  CONTACT_MESSAGE_MAX,
+  CONTACT_NAME_LIMIT,
+  sanitizeContactName,
+  validateContactMessage,
+  validateContactName,
+  validateEmail,
+} from '../utils/validation'
 import Button from './Button'
 import Field from './Field'
 import './ContactDialog.css'
@@ -8,16 +16,20 @@ const FOCUSABLE =
 
 // Адрес, на который уходят обращения (открывается почтовый клиент пользователя).
 const SUPPORT_EMAIL = 'niushechka1@gmail.com'
-const MESSAGE_MIN = 10
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function validate({ name, email, message }) {
   const errors = {}
-  if (!name.trim()) errors.name = 'Введите имя'
-  if (!email.trim()) errors.email = 'Введите email'
-  else if (!EMAIL_RE.test(email.trim())) errors.email = 'Введите корректный email, например name@example.com'
-  if (!message.trim()) errors.message = 'Введите сообщение'
-  else if (message.trim().length < MESSAGE_MIN) errors.message = `Сообщение слишком короткое: минимум ${MESSAGE_MIN} символов`
+  const nameError = validateContactName(name)
+  if (nameError) errors.name = nameError
+  const emailError = validateEmail(email)
+  if (emailError) {
+    // ContactDialog: чуть более развёрнутая подсказка формата
+    errors.email = emailError === 'Введите корректный адрес почты'
+      ? 'Введите корректный email, например name@example.com'
+      : emailError
+  }
+  const messageError = validateContactMessage(message)
+  if (messageError) errors.message = messageError
   return errors
 }
 
@@ -29,7 +41,8 @@ export default function ContactDialog({ onClose }) {
   const [errors, setErrors] = useState({})
 
   const onChange = (key) => (event) => {
-    const { value } = event.target
+    let { value } = event.target
+    if (key === 'name') value = sanitizeContactName(value)
     setValues((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
   }
@@ -115,6 +128,7 @@ export default function ContactDialog({ onClose }) {
             name="name"
             autoComplete="name"
             required
+            maxLength={CONTACT_NAME_LIMIT}
             value={values.name}
             onChange={onChange('name')}
             error={errors.name}
@@ -135,6 +149,7 @@ export default function ContactDialog({ onClose }) {
             multiline
             rows={5}
             required
+            maxLength={CONTACT_MESSAGE_MAX}
             value={values.message}
             onChange={onChange('message')}
             error={errors.message}

@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/useAuth'
-import { validatePassword, validatePasswordConfirm, validateRequired } from '../utils/validation'
+import {
+  ABOUT_LIMIT,
+  PERSON_NAME_LIMIT,
+  sanitizePersonName,
+  sanitizePhone,
+  validatePassword,
+  validatePasswordConfirm,
+  validatePersonName,
+  validatePhone,
+} from '../utils/validation'
 import Button from './Button'
 import AvatarUploader from './AvatarUploader'
 import Card from './Card'
@@ -9,8 +18,6 @@ import Field from './Field'
 import SectionTitle from './SectionTitle'
 import './ProfileCards.css'
 
-const NAME_LIMIT = 50
-const ABOUT_LIMIT = 300
 const LOCAL_NOTE = 'Сохраняется на этом устройстве'
 const ROLE_LABELS = { student: 'Студент', teacher: 'Преподаватель', admin: 'Администратор' }
 const NAME_FIELDS = ['lastName', 'firstName', 'middleName']
@@ -21,25 +28,6 @@ const FIELD_LABELS = {
   middleName: 'Отчество',
   phone: 'Телефон',
   about: 'О себе',
-}
-
-function validateName(value, emptyMessage) {
-  const empty = validateRequired(value, emptyMessage)
-  if (empty) return empty
-  return value.trim().length > NAME_LIMIT ? `Не больше ${NAME_LIMIT} символов` : ''
-}
-
-function validateMiddleName(value) {
-  return value.trim().length > NAME_LIMIT ? `Не больше ${NAME_LIMIT} символов` : ''
-}
-
-function validatePhone(value) {
-  const text = value.trim()
-  if (!text) return ''
-  if (!/^\+?[\d\s()-]+$/.test(text)) return 'Допустимы цифры, +, пробелы, скобки и дефис'
-  const digits = text.replace(/\D/g, '')
-  if (digits.length < 10 || digits.length > 15) return 'Номер должен содержать от 10 до 15 цифр'
-  return ''
 }
 
 const toValues = (user) => ({
@@ -141,17 +129,26 @@ export default function ProfileCards({ caption }) {
 
   const setValue = (name) => (event) => {
     let { value } = event.target
-    // телефон: оставляем только цифры, +, пробелы, скобки и дефисы
-    if (name === 'phone') value = value.replace(/[^\d+\s()-]/g, '')
+    if (NAME_FIELDS.includes(name)) value = sanitizePersonName(value)
+    if (name === 'phone') value = sanitizePhone(value)
     setValues((prev) => ({ ...prev, [name]: value }))
     setErrors((prev) => ({ ...prev, [name]: '', form: '' }))
   }
 
   const validateProfile = () => {
     const nextErrors = {
-      lastName: validateName(values.lastName, 'Введите фамилию'),
-      firstName: validateName(values.firstName, 'Введите имя'),
-      middleName: validateMiddleName(values.middleName),
+      lastName: validatePersonName(values.lastName, {
+        emptyMessage: 'Введите фамилию',
+        label: 'Фамилия',
+      }),
+      firstName: validatePersonName(values.firstName, {
+        emptyMessage: 'Введите имя',
+        label: 'Имя',
+      }),
+      middleName: validatePersonName(values.middleName, {
+        required: false,
+        label: 'Отчество',
+      }),
       phone: validatePhone(values.phone),
       about: values.about.length > ABOUT_LIMIT ? `Не больше ${ABOUT_LIMIT} символов` : '',
     }
@@ -280,18 +277,19 @@ export default function ProfileCards({ caption }) {
         {editing ? (
           <form className="pcards__form" onSubmit={handleSaveRequest} noValidate>
             <div className="pcards__pair">
-              <Field label="Фамилия" autoComplete="family-name" maxLength={NAME_LIMIT + 10} value={values.lastName} onChange={setValue('lastName')} error={errors.lastName} />
-              <Field label="Имя" autoComplete="given-name" maxLength={NAME_LIMIT + 10} value={values.firstName} onChange={setValue('firstName')} error={errors.firstName} />
+              <Field label="Фамилия" autoComplete="family-name" maxLength={PERSON_NAME_LIMIT + 10} value={values.lastName} onChange={setValue('lastName')} error={errors.lastName} />
+              <Field label="Имя" autoComplete="given-name" maxLength={PERSON_NAME_LIMIT + 10} value={values.firstName} onChange={setValue('firstName')} error={errors.firstName} />
             </div>
-            <Field label="Отчество" autoComplete="additional-name" maxLength={NAME_LIMIT + 10} value={values.middleName} onChange={setValue('middleName')} error={errors.middleName} hint="Необязательно" />
+            <Field label="Отчество" autoComplete="additional-name" maxLength={PERSON_NAME_LIMIT + 10} value={values.middleName} onChange={setValue('middleName')} error={errors.middleName} hint="Необязательно" />
             <div className="pcards__pair">
               <Field label="Email" type="email" autoComplete="email" value={user.email} readOnly hint="Email нельзя изменить" />
               <Field label="Роль" value={roleLabel} readOnly />
             </div>
-            <Field label="Телефон" type="tel" autoComplete="tel" placeholder="+7 916 204-18-77" value={values.phone} onChange={setValue('phone')} error={errors.phone} hint={LOCAL_NOTE} />
+            <Field label="Телефон" type="tel" autoComplete="tel" placeholder="+375 29 123-45-67" value={values.phone} onChange={setValue('phone')} error={errors.phone} hint={LOCAL_NOTE} />
             <Field
               multiline
               label="О себе"
+              maxLength={ABOUT_LIMIT}
               value={values.about}
               onChange={setValue('about')}
               error={errors.about}

@@ -214,6 +214,7 @@ export function validateCourseInfo(values) {
   const description = (values.description ?? '').trim()
   if (!description) errors.description = 'Добавьте описание курса'
   else if (description.length < 20) errors.description = 'Опишите курс подробнее — не короче 20 символов'
+  else if (description.length > 5000) errors.description = 'Описание — не длиннее 5000 символов'
   return errors
 }
 
@@ -222,32 +223,50 @@ const isWhole = (value, min, max) =>
 
 export function validateLesson(values) {
   const errors = {}
-  if (!values.title.trim()) errors.title = 'Введите название урока'
+  const title = String(values.title ?? '').trim()
+  if (!title) errors.title = 'Введите название урока'
+  else if (title.length > 200) errors.title = 'Название — не длиннее 200 символов'
   if (!isWhole(values.minutes, 1, 600)) errors.minutes = 'От 1 до 600 минут'
   return errors
 }
 
 export function validateHomework(values) {
   const errors = {}
-  if (!values.title.trim()) errors.title = 'Введите название задания'
-  if (!values.description.trim()) errors.description = 'Опишите условие задания'
-  if (!values.due) errors.due = 'Укажите дедлайн'
+  const title = String(values.title ?? '').trim()
+  if (!title) errors.title = 'Введите название задания'
+  else if (title.length > 200) errors.title = 'Название — не длиннее 200 символов'
+  const description = String(values.description ?? '').trim()
+  if (!description) errors.description = 'Опишите условие задания'
+  else if (description.length > 10_000) errors.description = 'Описание — не длиннее 10000 символов'
+  const dueMessage = dueError(values.due)
+  if (dueMessage) errors.due = dueMessage
   if (!isWhole(values.max, 1, 100)) errors.max = 'Целое число от 1 до 100'
+  if (Array.isArray(values.answerFormats) && values.answerFormats.length === 0) {
+    errors.answerFormats = 'Выберите хотя бы один формат ответа'
+  }
   return errors
 }
 
 /** Ошибка вопроса: текст, минимум два заполненных варианта, хотя бы один верный. */
 export function questionError(q) {
-  if (!q.text.trim()) return 'Введите текст вопроса'
+  const text = String(q.text ?? '').trim()
+  if (!text) return 'Введите текст вопроса'
+  if (text.length > 2000) return 'Текст вопроса — не длиннее 2000 символов'
   if (q.options.length < 2) return 'Нужно минимум два варианта ответа'
-  if (q.options.some((opt) => !opt.text.trim())) return 'Заполните или удалите пустые варианты'
+  if (q.options.length > 10) return 'Не более 10 вариантов'
+  if (q.options.some((opt) => !String(opt.text ?? '').trim())) return 'Заполните или удалите пустые варианты'
+  if (q.options.some((opt) => String(opt.text ?? '').trim().length > 500)) {
+    return 'Вариант не длиннее 500 символов'
+  }
   if (!q.options.some((opt) => opt.correct)) return 'Отметьте хотя бы один верный ответ'
   return ''
 }
 
 export function validateTest(values) {
   const errors = {}
-  if (!values.title.trim()) errors.title = 'Введите название теста'
+  const title = String(values.title ?? '').trim()
+  if (!title) errors.title = 'Введите название теста'
+  else if (title.length > 200) errors.title = 'Название — не длиннее 200 символов'
   if (!isWhole(values.timeLimitMin, 1, 300)) errors.timeLimitMin = 'От 1 до 300 минут'
   if (!isWhole(values.maxAttempts, 1, 10)) errors.maxAttempts = 'От 1 до 10 попыток'
   const total = values.questions.length

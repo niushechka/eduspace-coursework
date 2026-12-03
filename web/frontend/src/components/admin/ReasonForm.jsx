@@ -24,7 +24,7 @@ export default function ReasonForm({ title, submitLabel, onSubmit, onCancel }) {
         label={title}
         multiline
         rows={2}
-        maxLength={300}
+        maxLength={1000}
         autoFocus
         placeholder="Например, нарушение правил платформы"
         value={reason}

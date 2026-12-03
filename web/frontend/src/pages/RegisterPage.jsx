@@ -6,7 +6,15 @@ import Check from '../components/Check'
 import Field from '../components/Field'
 import { useAuth } from '../context/useAuth'
 import { homePathFor } from '../utils/roles'
-import { validateEmail, validatePassword, validatePasswordConfirm, validateRequired } from '../utils/validation'
+import {
+  sanitizePersonName,
+  validateEmail,
+  validatePassword,
+  validatePasswordConfirm,
+  validatePersonName,
+} from '../utils/validation'
+
+const NAME_FIELDS = ['firstName', 'lastName', 'middleName']
 
 const ROLES = [
   { value: 'student', title: 'Студент', description: 'После подтверждения email' },
@@ -41,7 +49,9 @@ export default function RegisterPage() {
   }, [searchParams])
 
   const setValue = (name) => (event) => {
-    setValues((prev) => ({ ...prev, [name]: event.target.value }))
+    let { value } = event.target
+    if (NAME_FIELDS.includes(name)) value = sanitizePersonName(value)
+    setValues((prev) => ({ ...prev, [name]: value }))
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: '' }))
     // ошибка совпадения паролей сбрасывается при изменении любого из двух полей
     if ((name === 'password' || name === 'passwordConfirm') && errors.passwordConfirm) {
@@ -55,8 +65,9 @@ export default function RegisterPage() {
     if (submitting) return
 
     const nextErrors = {
-      firstName: validateRequired(values.firstName, 'Введите имя'),
-      lastName: validateRequired(values.lastName, 'Введите фамилию'),
+      firstName: validatePersonName(values.firstName, { emptyMessage: 'Введите имя', label: 'Имя' }),
+      lastName: validatePersonName(values.lastName, { emptyMessage: 'Введите фамилию', label: 'Фамилия' }),
+      middleName: validatePersonName(values.middleName, { required: false, label: 'Отчество' }),
       email: validateEmail(values.email),
       password: validatePassword(values.password),
       passwordConfirm: validatePasswordConfirm(values.password, values.passwordConfirm),

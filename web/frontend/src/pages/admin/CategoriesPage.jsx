@@ -38,12 +38,12 @@ function CategoryForm({ category, categories, coursesCount = 0, deleting = false
     const nextErrors = {
       name: !trimmed
         ? 'Введите название категории'
-        : trimmed.length < 2 || trimmed.length > 40
-          ? 'Название — от 2 до 40 символов'
+        : trimmed.length < 2 || trimmed.length > 100
+          ? 'Название — от 2 до 100 символов'
           : others.some((item) => item.name.toLowerCase() === trimmed.toLowerCase())
             ? 'Категория с таким названием уже есть'
             : '',
-      description: description.length > 200 ? 'Не больше 200 символов' : '',
+      description: description.length > 1000 ? 'Не больше 1000 символов' : '',
     }
     setErrors(nextErrors)
     if (Object.values(nextErrors).some(Boolean)) return
@@ -69,7 +69,7 @@ function CategoryForm({ category, categories, coursesCount = 0, deleting = false
         <Field
           label="Название"
           value={name}
-          maxLength={60}
+          maxLength={100}
           placeholder="Например, «Финансы»"
           error={errors.name}
           onChange={handleName}
@@ -79,8 +79,9 @@ function CategoryForm({ category, categories, coursesCount = 0, deleting = false
           multiline
           rows={4}
           value={description}
+          maxLength={1000}
           placeholder="Пара предложений для страницы категории"
-          hint={`${description.length} из 200`}
+          hint={`${description.length} из 1000`}
           error={errors.description}
           onChange={(event) => {
             setDescription(event.target.value)

@@ -21,11 +21,16 @@ import { useAdminData } from '../../context/useAdminData'
 import { useAuth } from '../../context/useAuth'
 import { formatDate, roleMeta, roleOptions, statusMeta, userStatus } from '../../utils/admin'
 import { plural } from '../../utils/format'
-import { validateEmail, validateRequired } from '../../utils/validation'
+import {
+  PERSON_NAME_LIMIT,
+  sanitizePersonName,
+  validateEmail,
+  validatePersonName,
+} from '../../utils/validation'
 import './UsersPage.css'
 
 const PAGE_SIZE = 10
-const NAME_LIMIT = 50
+const NAME_FIELDS = ['lastName', 'firstName', 'middleName']
 
 const roleFilter = [{ value: 'all', label: 'Все роли' }, ...roleOptions.map((role) => ({ value: role, label: roleMeta[role].label }))]
 const statusFilter = [
@@ -58,12 +63,6 @@ const normalizeEditor = (values) => ({
   email: values.email.trim().toLowerCase(),
   role: values.role,
 })
-
-function validateName(value, emptyMessage) {
-  const empty = validateRequired(value, emptyMessage)
-  if (empty) return empty
-  return value.trim().length > NAME_LIMIT ? `Не больше ${NAME_LIMIT} символов` : ''
-}
 
 function StatusCell({ user }) {
   const status = userStatus(user)
@@ -106,7 +105,9 @@ function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, o
   }, [user, saving])
 
   const setValue = (name) => (event) => {
-    setValues((prev) => ({ ...prev, [name]: event.target.value }))
+    let { value } = event.target
+    if (NAME_FIELDS.includes(name)) value = sanitizePersonName(value)
+    setValues((prev) => ({ ...prev, [name]: value }))
     setErrors((prev) => ({ ...prev, [name]: '', form: '' }))
   }
 
@@ -118,9 +119,9 @@ function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, o
 
   const validate = () => {
     const nextErrors = {
-      lastName: validateName(values.lastName, 'Введите фамилию'),
-      firstName: validateName(values.firstName, 'Введите имя'),
-      middleName: values.middleName.trim().length > NAME_LIMIT ? `Не больше ${NAME_LIMIT} символов` : '',
+      lastName: validatePersonName(values.lastName, { emptyMessage: 'Введите фамилию', label: 'Фамилия' }),
+      firstName: validatePersonName(values.firstName, { emptyMessage: 'Введите имя', label: 'Имя' }),
+      middleName: validatePersonName(values.middleName, { required: false, label: 'Отчество' }),
       email: validateEmail(values.email),
       role: roleOptions.includes(values.role) ? '' : 'Выберите роль',
     }
@@ -214,7 +215,7 @@ function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, o
           <Field
             label="Фамилия"
             autoComplete="family-name"
-            maxLength={NAME_LIMIT + 10}
+            maxLength={PERSON_NAME_LIMIT + 10}
             value={values.lastName}
             onChange={setValue('lastName')}
             error={errors.lastName}
@@ -223,7 +224,7 @@ function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, o
           <Field
             label="Имя"
             autoComplete="given-name"
-            maxLength={NAME_LIMIT + 10}
+            maxLength={PERSON_NAME_LIMIT + 10}
             value={values.firstName}
             onChange={setValue('firstName')}
             error={errors.firstName}
@@ -233,7 +234,7 @@ function UserEditor({ user, isSelf, busy, saving, onSave, onStatus, onApprove, o
         <Field
           label="Отчество"
           autoComplete="additional-name"
-          maxLength={NAME_LIMIT + 10}
+          maxLength={PERSON_NAME_LIMIT + 10}
           value={values.middleName}
           onChange={setValue('middleName')}
           error={errors.middleName}
