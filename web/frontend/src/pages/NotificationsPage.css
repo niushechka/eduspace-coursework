@@ -1,0 +1,74 @@
+.notifications-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 820px;
+  min-width: 0;
+}
+
+.notifications-page__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.notifications-page__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  font-size: 16px;
+  line-height: 1.45;
+  border-left: 3px solid transparent;
+}
+
+.notifications-page__item + .notifications-page__item {
+  border-top: 1px solid var(--line);
+}
+
+.notifications-page__item.is-unread {
+  border-left-color: var(--flame);
+  background: var(--pal);
+}
+
+.notifications-page__text {
+  color: var(--abyss);
+}
+
+.notifications-page__meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.notifications-page__when {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.notifications-page__mark {
+  margin-left: auto;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--blue);
+  background: none;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.notifications-page__mark:hover {
+  text-decoration: underline;
+}
+
+.notifications-page__empty {
+  margin: 0;
+  color: var(--muted);
+}

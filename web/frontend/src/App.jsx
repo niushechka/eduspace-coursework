@@ -19,6 +19,7 @@ import ProfileRoute from './pages/ProfileRoute'
 import RegisterPage from './pages/RegisterPage'
 import ResetPasswordPage from './pages/ResetPasswordPage'
 import VerifyEmailPage from './pages/VerifyEmailPage'
+import NotificationsPage from './pages/NotificationsPage'
 import SearchPage from './pages/search/SearchPage'
 import TeachersPage from './pages/TeachersPage'
 import TestPage from './pages/student/TestPage'
@@ -74,6 +75,9 @@ export default function App() {
 
       {/* Результаты поиска по кабинету: один адрес для всех ролей, каркас выбирается по роли */}
       <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
+
+      {/* Уведомления: один адрес для всех ролей, каркас кабинета выбирается по роли */}
+      <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
 
       {/* Сертификаты студента в кабинете; /certificates — публичная проверка */}
       <Route path="/profile/certificates" element={guard(<CertificatesPage />)} />

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import './NotificationsMenu.css'
 
 /** Кнопка «Уведомления» со счётчиком и выпадающим списком. */
@@ -73,32 +74,39 @@ export default function NotificationsMenu({ items, onReadAll, onReadOne }) {
               </button>
             )}
           </div>
-          {items.length === 0 ? (
-            <p className="notifications__empty">Новых уведомлений нет</p>
-          ) : (
-            <ul className="notifications__list">
-              {items.map((item) => (
-                <li
-                  key={item.id}
-                  className={item.read ? 'notifications__item' : 'notifications__item is-unread'}
-                >
-                  <span>{item.text}</span>
-                  <div className="notifications__meta">
-                    <span className="notifications__when">{item.when}</span>
-                    {!item.read && onReadOne && (
-                      <button
-                        type="button"
-                        className="notifications__mark"
-                        onClick={(event) => handleReadOne(event, item.id)}
-                      >
-                        Отметить как прочитанное
-                      </button>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="notifications__body">
+            {items.length === 0 ? (
+              <p className="notifications__empty">Новых уведомлений нет</p>
+            ) : (
+              <ul className="notifications__list">
+                {items.map((item) => (
+                  <li
+                    key={item.id}
+                    className={item.read ? 'notifications__item' : 'notifications__item is-unread'}
+                  >
+                    <span>{item.text}</span>
+                    <div className="notifications__meta">
+                      <span className="notifications__when">{item.when}</span>
+                      {!item.read && onReadOne && (
+                        <button
+                          type="button"
+                          className="notifications__mark"
+                          onClick={(event) => handleReadOne(event, item.id)}
+                        >
+                          Отметить как прочитанное
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="notifications__foot">
+            <Link to="/notifications" className="notifications__all" onClick={() => setOpen(false)}>
+              Все уведомления
+            </Link>
+          </div>
         </div>
       )}
     </div>
