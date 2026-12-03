@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as studentApi from '../api/student'
+import { useRealtimeCabinet } from '../hooks/useRealtimeCabinet'
 import { StudentDataContext } from './StudentDataContext'
 import { useAuth } from './useAuth'
 
@@ -238,6 +239,27 @@ export default function StudentDataProvider({ children }) {
     },
     [studentKey],
   )
+
+  const applyNotification = useCallback(
+    (item) => {
+      if (!studentKey || !item?.id) return
+      setState((prev) => {
+        if (prev.key !== studentKey) return prev
+        if (prev.data.notifications.some((n) => n.id === item.id)) return prev
+        const notifications = [item, ...prev.data.notifications].slice(0, 50)
+        const unreadNotifications = notifications.filter((n) => !n.read).length
+        return { ...prev, data: { ...prev.data, notifications, unreadNotifications } }
+      })
+    },
+    [studentKey],
+  )
+
+  useRealtimeCabinet({
+    enabled: Boolean(studentKey),
+    reload,
+    applyNotification,
+    acceptScopes: ['notifications', 'cabinet', 'homeworks', 'courses', 'enrollments', 'student'],
+  })
 
   const value = useMemo(
     () => ({

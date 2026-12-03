@@ -131,8 +131,11 @@ docker compose -f docker-compose.yml -f docker-compose.https.yml up --build -d
 | `/api/student/*`, enrollments, lessons, tests, attempts, homeworks, certificates | обучение студента | в основном `student` |
 | `/api/courses`, `/categories`, `/teachers` | публичный каталог | без роли / optional auth |
 | `/api/notifications`, `/api/attachments`, `/api/homeworks/.../attachments` | уведомления и файлы | по роли и владению |
+| `/api/events` | SSE (Server-Sent Events): live-уведомления, блокировки, обновления кабинета | Bearer, длинное соединение |
 
 Access — Bearer JWT; refresh — httpOnly cookie на path `/api/auth`. Блокировка аккаунта и смена роли проверяются на каждом запросе к защищённым маршрутам.
+
+**Realtime:** клиент держит `GET /api/events` (fetch + stream, не EventSource — нужен заголовок Authorization). Порты те же (`:8080` / `:4000`), отдельных env не требуется. Nginx для `/api/events` отключает буферизацию (`proxy_buffering off`).
 
 ## Разработка
 

@@ -9,6 +9,7 @@ import { createAdminRouter } from './routes/admin.js'
 import { createAttachmentsRouter } from './routes/attachments.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createCatalogRouter } from './routes/catalog.js'
+import { createEventsRouter } from './routes/events.js'
 import { createStudentRouter } from './routes/student.js'
 import { createTeacherRouter } from './routes/teacher.js'
 import { createAuthService } from './services/authService.js'
@@ -41,7 +42,7 @@ export function createApp({ prisma, config }) {
     app.use((req, res, next) => {
       const started = Date.now()
       res.on('finish', () => {
-        if (req.path === '/api/health') return
+        if (req.path === '/api/health' || req.path === '/api/events') return
         console.log(`${req.method} ${req.path} ${res.statusCode} ${Date.now() - started}ms`)
       })
       next()
@@ -88,6 +89,8 @@ export function createApp({ prisma, config }) {
   const uploadLimit = ipRateLimit(config.uploadRateLimit)
   app.use('/api/auth', ipRateLimit(config.authRateLimit))
   app.use('/api/auth', createAuthRouter({ config, authService, tokens, authenticate }))
+  // SSE: долгий поток событий (уведомления, блокировки, обновления кабинета)
+  app.use('/api', createEventsRouter({ prisma, tokens, authenticate }))
   app.use('/api/teacher', createTeacherRouter({ prisma, config, authenticate, requireRole, requireApproved, uploadLimit }))
   app.use('/api/admin', createAdminRouter({ prisma, tokens, mailer, authenticate, requireRole }))
   app.use('/api', createStudentRouter({ prisma, config, authenticate, requireRole, uploadLimit }))

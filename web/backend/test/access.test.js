@@ -387,9 +387,24 @@ describe('кабинет администратора', () => {
     assert.equal((await client.get('/api/courses')).body.items.length, 0, 'в каталоге заблокированного курса нет')
     assert.match((await client.get('/api/teacher/notifications', { token: teacher })).body.items[0].title, /заблокирован администратором/)
 
+    const studentBlockedNotes = await client.get('/api/notifications', { token: student })
+    const blockedNote = studentBlockedNotes.body.items.find((n) => /заблокирован/.test(n.title))
+    assert.ok(blockedNote, 'студент получает уведомление о блокировке')
+    assert.equal(blockedNote.title, `Курс «${f.course.title}» заблокирован`)
+    assert.equal(blockedNote.body, null, 'причина блокировки студенту не передаётся')
+    assert.equal(blockedNote.link, '/my-courses')
+    assert.ok(!JSON.stringify(blockedNote).includes('Жалоба на материалы'))
+
     const unblocked = await client.patch(`/api/admin/courses/${f.course.id}`, { isBlocked: false }, { token: admin })
     assert.equal(unblocked.body.course.reason, '')
     assert.equal((await client.get('/api/courses')).body.items.length, 1)
+
+    const studentUnblockedNotes = await client.get('/api/notifications', { token: student })
+    const unblockedNote = studentUnblockedNotes.body.items.find((n) => /разблокирован/.test(n.title))
+    assert.ok(unblockedNote, 'студент получает уведомление о разблокировке')
+    assert.equal(unblockedNote.title, `Курс «${f.course.title}» разблокирован`)
+    assert.equal(unblockedNote.body, null)
+    assert.equal(unblockedNote.link, '/my-courses')
 
     // создание курса администратором и удаление (курс со студентами удалять нельзя)
     const created = await client.post(
@@ -469,6 +484,12 @@ describe('кабинет администратора', () => {
     assert.equal(approved.body.course.isBlocked, false)
     assert.equal(approved.body.course.unblockRequestPending, false)
     assert.equal((await client.get('/api/admin/courses', { token: admin })).body.pendingUnblockRequests, 0)
+
+    const studentNotesAfterApprove = await client.get('/api/notifications', { token: student })
+    const approveNote = studentNotesAfterApprove.body.items.find((n) => n.title === `Курс «${f.course.title}» разблокирован`)
+    assert.ok(approveNote, 'одобрение заявки уведомляет студентов о разблокировке')
+    assert.equal(approveNote.body, null)
+    assert.ok(!JSON.stringify(approveNote).includes('Спасибо'))
   })
 
   it('блокировка урока требует причину; преподаватель не может блокировать', async () => {

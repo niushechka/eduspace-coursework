@@ -1,5 +1,6 @@
 // Маршруты /api/auth: регистрация, вход, обновление и отзыв сессий, профиль, смена пароля.
 import express, { Router } from 'express'
+import { realtime } from '../services/realtime.js'
 
 export function createAuthRouter({ config, authService, tokens, authenticate }) {
   const router = Router()
@@ -75,6 +76,8 @@ export function createAuthRouter({ config, authService, tokens, authenticate }) 
 
   router.patch('/me', authenticate, async (req, res) => {
     const user = await authService.updateProfile(req.user.id, req.body)
+    // Другие вкладки того же пользователя подтянут ФИО без перезагрузки
+    realtime.publish(req.user.id, { type: 'user.updated', user })
     res.json({ user })
   })
 

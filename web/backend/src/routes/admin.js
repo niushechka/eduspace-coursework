@@ -8,12 +8,13 @@ import {
   validateEmail,
   validateName,
 } from '../validation.js'
+import { resolveCourseHours } from '../services/courseDuration.js'
 import { COURSE_STATUS_LABEL, displayStatus, slugify, teacherName, toUnblockRequestDto } from '../services/dto.js'
 import { optInt, optString, parseCourseFields } from '../services/editor.js'
-import { resolveCourseHours } from '../services/courseDuration.js'
 import { fullName } from '../services/names.js'
-import { notify } from '../services/notifications.js'
+import { notify, notifyCourseStudents } from '../services/notifications.js'
 import { parseLimit, parsePage } from '../services/pagination.js'
+import { realtime } from '../services/realtime.js'
 import { toPublicUser } from '../services/userMapper.js'
 
 async function resolvePendingUnblockRequests(prisma, courseId, { status, resolvedById, adminNote = null }) {
@@ -156,7 +157,11 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       throw err
     }
 
-    res.json({ user: toPublicUser(updated, { avatar: false }) })
+    const publicUser = toPublicUser(updated, { avatar: false })
+    // Сам пользователь (другие окна) и админы (списки) получают live-обновление
+    realtime.publish(id, { type: 'user.updated', user: publicUser })
+    void realtime.publishToAdmins(prisma, { type: 'invalidate', scopes: ['admin'] })
+    res.json({ user: publicUser })
   })
 
   // PATCH /api/admin/users/:id/status  { status: 'active' | 'pending' | 'blocked' }
@@ -186,8 +191,20 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
           : { isBlocked: false, teacherApproved: true }
 
     const updated = await prisma.user.update({ where: { id }, data, include: { role: true }, omit: { avatar: true } })
-    if (status === 'blocked') await tokens.revokeAllForUser(id)
-    res.json({ user: toPublicUser(updated, { avatar: false }) })
+    const publicUser = toPublicUser(updated, { avatar: false })
+    if (status === 'blocked') {
+      await tokens.revokeAllForUser(id)
+      realtime.publish(id, {
+        type: 'account.blocked',
+        message: 'Ваша учётная запись заблокирована администратором. Обратитесь к администратору.',
+      })
+      realtime.closeUser(id)
+    } else {
+      realtime.publish(id, { type: 'user.updated', user: publicUser })
+      realtime.publish(id, { type: 'invalidate', scopes: ['cabinet'] })
+    }
+    void realtime.publishToAdmins(prisma, { type: 'invalidate', scopes: ['admin'] })
+    res.json({ user: publicUser })
   })
 
   // POST /api/admin/users/:id/reject-teacher
@@ -436,6 +453,25 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
         body: note || 'Заявка на разблокировку одобрена',
         link: `/teacher/courses/${course.id}`,
       })
+      const students = await notifyCourseStudents(prisma, course.id, {
+        kind: 'info',
+        title: `Курс «${course.title}» разблокирован`,
+        link: '/my-courses',
+      })
+      realtime.publish(course.teacherId, {
+        type: 'course.changed',
+        courseId: course.id,
+        isBlocked: false,
+        title: course.title,
+        message: `Курс «${course.title}» разблокирован.`,
+      })
+      realtime.publishMany(students.studentIds ?? [], {
+        type: 'course.changed',
+        courseId: course.id,
+        isBlocked: false,
+        title: course.title,
+        message: `Курс «${course.title}» снова доступен.`,
+      })
     } else {
       if (!course.isBlocked) throw conflict('Курс уже разблокирован', undefined, 'COURSE_NOT_BLOCKED')
       await resolvePendingUnblockRequests(prisma, course.id, {
@@ -451,6 +487,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       })
     }
 
+    void realtime.publishToAdmins(prisma, { type: 'invalidate', scopes: ['admin'] })
     res.json({ course: adminCourseDto(await loadAdminCourse(course.id)) })
   })
 
@@ -494,7 +531,25 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
         body: body.isBlocked ? data.blockReason : null,
         link: `/teacher/courses/${existing.id}`,
       })
+      // Студентам — без причины блокировки, только факт блокировки/разблокировки.
+      const students = await notifyCourseStudents(prisma, existing.id, {
+        kind: 'info',
+        title: body.isBlocked ? `Курс «${existing.title}» заблокирован` : `Курс «${existing.title}» разблокирован`,
+        link: '/my-courses',
+      })
+      const courseEvent = {
+        type: 'course.changed',
+        courseId: existing.id,
+        isBlocked: Boolean(body.isBlocked),
+        title: existing.title,
+        message: body.isBlocked
+          ? `Курс «${existing.title}» заблокирован администратором. Доступ к обучению временно закрыт.`
+          : `Курс «${existing.title}» снова доступен.`,
+      }
+      realtime.publish(existing.teacherId, courseEvent)
+      realtime.publishMany(students.studentIds ?? [], courseEvent)
     }
+    void realtime.publishToAdmins(prisma, { type: 'invalidate', scopes: ['admin'] })
     res.json({ course: adminCourseDto(await loadAdminCourse(existing.id)) })
   })
 

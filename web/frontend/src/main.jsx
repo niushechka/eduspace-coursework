@@ -5,6 +5,7 @@ import './index.css'
 import App from './App.jsx'
 import AdminDataProvider from './context/AdminDataProvider.jsx'
 import AuthProvider from './context/AuthProvider.jsx'
+import RealtimeProvider from './context/RealtimeProvider.jsx'
 import StudentDataProvider from './context/StudentDataProvider.jsx'
 import TeacherDataProvider from './context/TeacherDataProvider.jsx'
 
@@ -12,13 +13,15 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <StudentDataProvider>
-          <TeacherDataProvider>
-            <AdminDataProvider>
-              <App />
-            </AdminDataProvider>
-          </TeacherDataProvider>
-        </StudentDataProvider>
+        <RealtimeProvider>
+          <StudentDataProvider>
+            <TeacherDataProvider>
+              <AdminDataProvider>
+                <App />
+              </AdminDataProvider>
+            </TeacherDataProvider>
+          </StudentDataProvider>
+        </RealtimeProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

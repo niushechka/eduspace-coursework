@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as adminApi from '../api/admin'
 import { invalidateCatalogCache } from '../api/useCatalog'
+import { useRealtimeCabinet } from '../hooks/useRealtimeCabinet'
 import { AdminDataContext } from './AdminDataContext'
 import { useAuth } from './useAuth'
 
@@ -229,6 +230,27 @@ export default function AdminDataProvider({ children }) {
     },
     [adminKey],
   )
+
+  const applyNotification = useCallback(
+    (item) => {
+      if (!adminKey || !item?.id) return
+      setState((prev) => {
+        if (prev.key !== adminKey) return prev
+        if (prev.data.notifications.some((n) => n.id === item.id)) return prev
+        const notifications = [item, ...prev.data.notifications].slice(0, 50)
+        const unreadNotifications = notifications.filter((n) => !n.read).length
+        return { ...prev, data: { ...prev.data, notifications, unreadNotifications } }
+      })
+    },
+    [adminKey],
+  )
+
+  useRealtimeCabinet({
+    enabled: Boolean(adminKey),
+    reload,
+    applyNotification,
+    acceptScopes: ['notifications', 'cabinet', 'admin'],
+  })
 
   /* ----- Категории ----- */
 

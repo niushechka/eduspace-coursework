@@ -55,6 +55,17 @@ export default function AuthProvider({ children }) {
     setUser(null)
   }, [setToken])
 
+  /** Закрыть сессию без текста notice (notice выставит модалка блокировки / RealtimeProvider). */
+  const closeSessionForBlock = useCallback(() => {
+    closeSession()
+  }, [closeSession])
+
+  /** Установить сообщение на экране входа (после блокировки / истечения сессии). */
+  const setSessionNotice = useCallback((reason, customMessage) => {
+    if (customMessage) setNotice(customMessage)
+    else setNotice(SESSION_NOTICES[reason] ?? SESSION_NOTICES.expired)
+  }, [])
+
   // HTTP-клиент берёт токен из памяти и сообщает о потере сессии
   useEffect(() => {
     bindAuth({
@@ -223,12 +234,31 @@ export default function AuthProvider({ children }) {
       updateProfile,
       refreshProfile,
       applyUser,
+      closeSessionForBlock,
+      setSessionNotice,
       changePassword,
       uploadAvatar,
       removeAvatar,
       avatarUrl: user?.avatarUrl ?? null,
     }),
-    [user, ready, accessToken, notice, clearNotice, login, register, logout, updateProfile, refreshProfile, applyUser, changePassword, uploadAvatar, removeAvatar],
+    [
+      user,
+      ready,
+      accessToken,
+      notice,
+      clearNotice,
+      login,
+      register,
+      logout,
+      updateProfile,
+      refreshProfile,
+      applyUser,
+      closeSessionForBlock,
+      setSessionNotice,
+      changePassword,
+      uploadAvatar,
+      removeAvatar,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

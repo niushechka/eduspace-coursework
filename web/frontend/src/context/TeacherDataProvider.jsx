@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as teacherApi from '../api/teacher'
 import { invalidateCatalogCache } from '../api/useCatalog'
+import { useRealtimeCabinet } from '../hooks/useRealtimeCabinet'
+import { courseCounts } from '../utils/teacher'
 import { TeacherDataContext } from './TeacherDataContext'
 import { useAuth } from './useAuth'
 
@@ -749,6 +751,27 @@ export default function TeacherDataProvider({ children }) {
     },
     [teacherKey],
   )
+
+  const applyNotification = useCallback(
+    (item) => {
+      if (!teacherKey || !item?.id) return
+      setState((prev) => {
+        if (prev.key !== teacherKey) return prev
+        if (prev.data.notifications.some((n) => n.id === item.id)) return prev
+        const notifications = [item, ...prev.data.notifications].slice(0, 50)
+        const unreadNotifications = notifications.filter((n) => !n.read).length
+        return { ...prev, data: { ...prev.data, notifications, unreadNotifications } }
+      })
+    },
+    [teacherKey],
+  )
+
+  useRealtimeCabinet({
+    enabled: Boolean(teacherKey),
+    reload,
+    applyNotification,
+    acceptScopes: ['notifications', 'cabinet', 'review', 'courses', 'teacher'],
+  })
 
   const value = useMemo(
     () => ({
