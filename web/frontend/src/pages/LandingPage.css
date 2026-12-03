@@ -141,6 +141,20 @@
   gap: 18px;
 }
 
+.landing__courses-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 0 8px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.landing__courses-status p {
+  margin: 0;
+}
+
 .landing__course-footer {
   display: flex;
   justify-content: space-between;

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useCatalog } from '../api/useCatalog'
 import Button from '../components/Button'
 import CourseCard from '../components/CourseCard'
 import EnrollConfirmDialog from '../components/EnrollConfirmDialog'
@@ -9,19 +10,24 @@ import SiteFooter from '../components/SiteFooter'
 import SiteHeader from '../components/SiteHeader'
 import TeacherRegisterCta from '../components/TeacherRegisterCta'
 import { useAuth } from '../context/useAuth'
-import {
-  categoryTiles,
-  learningSteps,
-  popularCourses,
-  principles,
-  stats,
-} from '../data/courses'
+import { categoryTiles, learningSteps, principles, stats } from '../data/courses'
 import { catalogCoursePath, enrollDialogFor, resolveEnrollConfirm } from '../utils/enrollDialog'
 import './LandingPage.css'
+
+const FEATURED_LIMIT = 4
+
+/** Топ курсов по числу студентов — те же записи, что в каталоге (без захардкоженных id/slug). */
+function pickFeaturedCourses(courses, limit = FEATURED_LIMIT) {
+  return [...courses]
+    .sort((a, b) => (b.students ?? 0) - (a.students ?? 0) || String(a.title).localeCompare(String(b.title), 'ru'))
+    .slice(0, limit)
+}
 
 export default function LandingPage() {
   const navigate = useNavigate()
   const { user: account, logout } = useAuth()
+  const { courses, loading: catalogLoading, error: catalogError, reload } = useCatalog()
+  const featuredCourses = useMemo(() => pickFeaturedCourses(courses), [courses])
   const [enrollCourse, setEnrollCourse] = useState(null)
   const [busy, setBusy] = useState(false)
 
@@ -93,7 +99,7 @@ export default function LandingPage() {
           ))}
         </section>
 
-        {/* Популярные курсы */}
+        {/* Популярные курсы — из API каталога, чтобы ссылки совпадали с БД на хостинге */}
         <section className="landing__section landing__section--courses">
           <SectionTitle
             right={
@@ -104,23 +110,43 @@ export default function LandingPage() {
           >
             Популярные курсы
           </SectionTitle>
-          <div className="landing__courses">
-            {popularCourses.map((course) => (
-              <CourseCard
-                key={course.slug ?? course.id}
-                course={course}
-                to={catalogCoursePath(course)}
-                footer={
-                  <div className="landing__course-footer">
-                    <Eyebrow>{course.students} студентов</Eyebrow>
-                    <Button kind="secondary" size="sm" onClick={(event) => openEnrollDialog(event, course)}>
-                      Записаться
-                    </Button>
-                  </div>
-                }
-              />
-            ))}
-          </div>
+          {catalogError && featuredCourses.length === 0 ? (
+            <div className="landing__courses-status">
+              <p>Не удалось загрузить курсы. {catalogError}</p>
+              <Button kind="secondary" size="sm" onClick={reload}>
+                Повторить
+              </Button>
+            </div>
+          ) : catalogLoading && featuredCourses.length === 0 ? (
+            <div className="landing__courses-status" role="status">
+              Загружаем курсы…
+            </div>
+          ) : featuredCourses.length === 0 ? (
+            <div className="landing__courses-status">
+              <p>Пока нет опубликованных курсов.</p>
+              <Button kind="secondary" size="sm" to="/catalog">
+                Открыть каталог
+              </Button>
+            </div>
+          ) : (
+            <div className="landing__courses">
+              {featuredCourses.map((course) => (
+                <CourseCard
+                  key={course.id}
+                  course={course}
+                  to={catalogCoursePath(course)}
+                  footer={
+                    <div className="landing__course-footer">
+                      <Eyebrow>{course.students} студентов</Eyebrow>
+                      <Button kind="secondary" size="sm" onClick={(event) => openEnrollDialog(event, course)}>
+                        Записаться
+                      </Button>
+                    </div>
+                  }
+                />
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Как устроено обучение */}

@@ -43,10 +43,10 @@ export function enrollDialogFor(account, courseTitle) {
   }
 }
 
-/** Путь возврата после входа — страница курса в каталоге. */
+/** Путь возврата после входа — страница курса в каталоге (id или стабильный slug). */
 export function catalogCoursePath(course) {
-  const key = course?.id ?? course?.slug
-  return key != null ? `/catalog/${key}` : '/catalog'
+  const key = course?.slug ?? course?.id
+  return key != null && key !== '' ? `/catalog/${key}` : '/catalog'
 }
 
 /**
