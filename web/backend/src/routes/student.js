@@ -31,6 +31,7 @@ const SHORT_STATUS = { pending: 'pending', active: 'enrolled', completed: 'enrol
 const enrollmentDto = (e) => ({
   id: e.id,
   courseId: e.courseId,
+  studentId: e.studentId,
   status: e.status,
   // как в интерфейсе: enrolled — записан, pending — заявка на рассмотрении
   uiStatus: SHORT_STATUS[e.status] ?? null,
@@ -208,9 +209,13 @@ export function createStudentRouter({ prisma, config, authenticate, requireRole,
       if (ACTIVE_ENROLLMENT.includes(existing.status)) throw conflict('Вы уже записаны на этот курс', undefined, 'ALREADY_ENROLLED')
       if (existing.status === 'expelled') throw forbidden('Вы исключены из этого курса', 'EXPELLED')
     }
-    // отменённая или отклонённая запись возвращается в «заявку»
+    // отменённая или отклонённая запись возвращается в «заявку»;
+    // createdAt обновляем — это дата текущей заявки для преподавателя
     const enrollment = existing
-      ? await prisma.enrollment.update({ where: { id: existing.id }, data: { status: 'pending' } })
+      ? await prisma.enrollment.update({
+          where: { id: existing.id },
+          data: { status: 'pending', createdAt: new Date() },
+        })
       : await prisma.enrollment.create({ data: { courseId, studentId: req.user.id, status: 'pending' } })
 
     const me = await prisma.user.findUnique({ where: { id: req.user.id }, select: { firstName: true, lastName: true, middleName: true } })

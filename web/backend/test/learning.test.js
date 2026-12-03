@@ -37,7 +37,18 @@ describe('запись на курс', () => {
 
     const requests = await client.get(`/api/teacher/courses/${f.course.id}/students`, { token: teacherToken })
     assert.equal(requests.body.requests.length, 1)
-    const approve = await client.patch(`/api/teacher/enrollments/${res.body.enrollment.id}`, { status: 'active' }, { token: teacherToken })
+    const reqItem = requests.body.requests[0]
+    // id заявки = enrollment.id (не studentId): иначе UI шлёт чужой id → INVALID_TRANSITION
+    assert.equal(reqItem.id, res.body.enrollment.id)
+    assert.equal(reqItem.enrollmentId, res.body.enrollment.id)
+    assert.equal(reqItem.studentId, res.body.enrollment.studentId)
+
+    const allRequests = await client.get('/api/teacher/requests', { token: teacherToken })
+    const listed = allRequests.body.items.find((item) => item.enrollmentId === res.body.enrollment.id)
+    assert.ok(listed)
+    assert.equal(listed.id, res.body.enrollment.id)
+
+    const approve = await client.patch(`/api/teacher/enrollments/${reqItem.id}`, { status: 'active' }, { token: teacherToken })
     assert.equal(approve.body.enrollment.status, 'active')
 
     // студент видит курс и уведомление об одобрении
@@ -74,9 +85,16 @@ describe('запись на курс', () => {
     assert.equal(cancel.body.enrollment.status, 'cancelled')
     assert.equal((await client.delete(`/api/enrollments/${f.course.id}`, { token: studentToken })).status, 404)
 
+    // имитируем «залипшую» дату первой заявки (как после сида / старой отмены)
+    await ctx.prisma.enrollment.update({
+      where: { id: cancel.body.enrollment.id },
+      data: { createdAt: new Date('2026-12-01T10:00:00.000Z') },
+    })
     const again = await client.post('/api/enrollments', { courseId: f.course.id }, { token: studentToken })
     assert.equal(again.status, 201)
     assert.equal(again.body.enrollment.status, 'pending')
+    // повторная заявка должна нести дату подачи, а не старый createdAt первой записи
+    assert.ok(new Date(again.body.enrollment.createdAt).getTime() > Date.parse('2026-12-01T10:00:00.000Z'))
 
     // активную запись тоже можно отменить, но завершённую — нет
     await ctx.prisma.enrollment.updateMany({ data: { status: 'completed' } })

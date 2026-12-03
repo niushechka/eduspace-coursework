@@ -602,12 +602,14 @@ export default function TeacherDataProvider({ children }) {
   )
 
   const acceptRequest = useCallback(
-    async (requestId, courseId) => {
-      await teacherApi.updateEnrollment(requestId, 'active')
+    async (enrollmentId, courseId) => {
+      await teacherApi.updateEnrollment(enrollmentId, 'active')
       // Сразу убираем заявку из списка и уменьшаем счётчик курса.
       setState((prev) => {
         if (prev.key !== teacherKey) return prev
-        const requests = prev.data.requests.filter((item) => item.id !== requestId)
+        const requests = prev.data.requests.filter(
+          (item) => (item.enrollmentId ?? item.id) !== enrollmentId,
+        )
         const courses = prev.data.courses.map((course) =>
           courseId && course.id === Number(courseId)
             ? {
@@ -628,12 +630,12 @@ export default function TeacherDataProvider({ children }) {
   )
 
   const declineRequest = useCallback(
-    async (requestId) => {
-      await teacherApi.updateEnrollment(requestId, 'rejected')
+    async (enrollmentId) => {
+      await teacherApi.updateEnrollment(enrollmentId, 'rejected')
       setState((prev) => {
         if (prev.key !== teacherKey) return prev
-        const removed = prev.data.requests.find((item) => item.id === requestId)
-        const requests = prev.data.requests.filter((item) => item.id !== requestId)
+        const removed = prev.data.requests.find((item) => (item.enrollmentId ?? item.id) === enrollmentId)
+        const requests = prev.data.requests.filter((item) => (item.enrollmentId ?? item.id) !== enrollmentId)
         const courses = removed
           ? prev.data.courses.map((course) =>
               course.id === removed.courseId

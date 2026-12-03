@@ -79,7 +79,17 @@ export function createTeacherPeopleRouter({ prisma, ownCourse }) {
 
     const requests = enrollments
       .filter((e) => e.status === 'pending')
-      .map((e) => ({ id: e.id, enrollmentId: e.id, studentId: e.studentId, ...personDto(e.student), courseId: course.id, createdAt: e.createdAt }))
+      .map((e) => ({
+        ...personDto(e.student),
+        // id записи должен идти после personDto — иначе student.id перезапишет enrollment.id
+        id: e.id,
+        enrollmentId: e.id,
+        studentId: e.studentId,
+        courseId: course.id,
+        // дата подачи текущей заявки (при повторной записи createdAt обновляется на сервере)
+        createdAt: e.createdAt,
+        requestedAt: e.createdAt,
+      }))
     res.json({ course: { id: course.id, title: course.title, slug: course.slug }, items, requests })
   })
 
@@ -92,8 +102,15 @@ export function createTeacherPeopleRouter({ prisma, ownCourse }) {
     })
     res.json({
       items: pending.map((e) => ({
-        id: e.id, enrollmentId: e.id, studentId: e.studentId, ...personDto(e.student),
-        courseId: e.course.id, courseTitle: e.course.title, createdAt: e.createdAt,
+        ...personDto(e.student),
+        // id записи должен идти после personDto — иначе student.id перезапишет enrollment.id
+        id: e.id,
+        enrollmentId: e.id,
+        studentId: e.studentId,
+        courseId: e.course.id,
+        courseTitle: e.course.title,
+        createdAt: e.createdAt,
+        requestedAt: e.createdAt,
       })),
     })
   })

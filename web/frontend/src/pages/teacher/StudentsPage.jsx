@@ -13,26 +13,22 @@ import Tag from '../../components/Tag'
 import TeacherLayout from '../../components/TeacherLayout'
 import ConfirmButton from '../../components/teacher/ConfirmButton'
 import { useTeacherData } from '../../context/useTeacherData'
-import { EXCELLENT_AVG, LAGGING_AVG, formatScore } from '../../utils/teacher'
+import { EXCELLENT_AVG, LAGGING_AVG, formatScore, formatShortDate, moscowDateString } from '../../utils/teacher'
 import './StudentsPage.css'
 
 function formatRelativeDays(iso) {
   if (!iso) return { text: '—', stale: false }
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return { text: '—', stale: false }
-  const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const diffDays = Math.max(0, Math.round((dayStart(new Date()) - dayStart(date)) / 86_400_000))
+  const parseDay = (value) => {
+    const [y, m, d] = moscowDateString(value).split('-').map(Number)
+    return Date.UTC(y, m - 1, d)
+  }
+  const diffDays = Math.max(0, Math.round((parseDay(new Date()) - parseDay(date)) / 86_400_000))
   if (diffDays === 0) return { text: 'сегодня', stale: false }
   if (diffDays === 1) return { text: 'вчера', stale: false }
   const text = `${diffDays} дн. назад`
   return { text, stale: diffDays >= 14 }
-}
-
-function formatShortDate(iso) {
-  if (!iso) return ''
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace(/\.$/, '')
 }
 
 export default function StudentsPage() {
@@ -70,12 +66,15 @@ export default function StudentsPage() {
   )
   const activeCount = allMembers.filter((member) => member.status === 'active').length
 
+  const requestKey = (request) => request.enrollmentId ?? request.id
+
   const handleAccept = async (request) => {
     if (busyId) return
+    const enrollmentId = requestKey(request)
     setErrorMsg('')
-    setBusyId(`req-${request.id}`)
+    setBusyId(`req-${enrollmentId}`)
     try {
-      await acceptRequest(request.id, request.courseId)
+      await acceptRequest(enrollmentId, request.courseId)
       setFlash(`Заявка принята: ${request.name} записан(а) на «${request.courseTitle}».`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Не удалось принять заявку')
@@ -86,10 +85,11 @@ export default function StudentsPage() {
 
   const handleDecline = async (request) => {
     if (busyId) return
+    const enrollmentId = requestKey(request)
     setErrorMsg('')
-    setBusyId(`req-${request.id}`)
+    setBusyId(`req-${enrollmentId}`)
     try {
-      await declineRequest(request.id)
+      await declineRequest(enrollmentId)
       setFlash(`Заявка отклонена: ${request.name}.`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Не удалось отклонить заявку')
@@ -143,9 +143,10 @@ export default function StudentsPage() {
         <Card pad={0} className="students__block">
           <ul className="srows" aria-label="Заявки на запись">
             {data.requests.map((request) => {
-              const busy = busyId === `req-${request.id}`
+              const enrollmentId = requestKey(request)
+              const busy = busyId === `req-${enrollmentId}`
               return (
-                <li key={request.id} className="srows__item srows__item--request">
+                <li key={enrollmentId} className="srows__item srows__item--request">
                   <div className="who">
                     <Avatar name={request.name} size={36} tone={request.studentId} />
                     <div className="who__text">
@@ -154,7 +155,7 @@ export default function StudentsPage() {
                     </div>
                   </div>
                   <div className="srows__course">{request.courseTitle}</div>
-                  <div className="srows__date">{formatShortDate(request.createdAt)}</div>
+                  <div className="srows__date">{formatShortDate(request.requestedAt ?? request.createdAt)}</div>
                   <div className="row-actions">
                     <Button kind="dark" size="sm" disabled={busy} onClick={() => handleAccept(request)}>
                       Принять
