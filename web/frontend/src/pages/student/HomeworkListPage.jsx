@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Button from '../../components/Button'
 import Card from '../../components/Card'
 import Field from '../../components/Field'
@@ -8,7 +8,7 @@ import StudentLayout from '../../components/StudentLayout'
 import Table from '../../components/Table'
 import Tag from '../../components/Tag'
 import { useStudentData } from '../../context/useStudentData'
-import { flattenModules, formatDeadline, hwStatusMeta, itemPath } from '../../utils/learning'
+import { flattenModules, formatDeadline, hwStatusMeta, itemExecutePath, itemPath } from '../../utils/learning'
 import './listFilters.css'
 
 const STATUS_OPTIONS = [
@@ -20,11 +20,42 @@ const STATUS_OPTIONS = [
   { value: 'locked', label: 'Закрыто' },
 ]
 
+/** Чем меньше число — тем выше в списке: сначала то, что нужно сделать. */
+const STATUS_ORDER = { rework: 0, none: 1, review: 2, accepted: 3, replaced: 4, locked: 5 }
+
 function homeworkStatus(item) {
   const locked = Boolean(item.locked || item.status === 'locked')
-  if (locked) return { key: 'locked', label: 'Закрыто', tone: 'truffle' }
-  const meta = hwStatusMeta[item.submissionStatus ?? 'none'] ?? hwStatusMeta.none
-  return { key: item.submissionStatus ?? 'none', ...meta }
+  // Даже в закрытом модуле сохраняем факт «на доработку», если сдача уже была —
+  // иначе после возврата преподавателем статус теряется за «Закрыто».
+  const submissionKey = item.submissionStatus ?? 'none'
+  if (locked && submissionKey !== 'rework') {
+    return { key: 'locked', label: 'Закрыто', tone: 'truffle' }
+  }
+  const meta = hwStatusMeta[submissionKey] ?? hwStatusMeta.none
+  return { key: submissionKey, ...meta }
+}
+
+function actionFor(item) {
+  const locked = Boolean(item.locked || item.status === 'locked')
+  if (locked) {
+    return (
+      <span key="a" className="list__muted">
+        Откроется позже
+      </span>
+    )
+  }
+  if (item.statusMeta.key === 'rework') {
+    return (
+      <Button key="a" kind="secondary" size="sm" to={itemExecutePath(item.courseId, item)}>
+        Доработать
+      </Button>
+    )
+  }
+  return (
+    <Button key="a" kind="secondary" size="sm" to={itemPath(item.courseId, item)}>
+      Открыть
+    </Button>
+  )
 }
 
 export default function HomeworkListPage() {
@@ -32,6 +63,12 @@ export default function HomeworkListPage() {
   const [query, setQuery] = useState('')
   const [courseFilter, setCourseFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
+
+  // Подтягиваем актуальные статусы сдач: иначе после «на доработку» от преподавателя
+  // кэш courseDetails ещё показывает «На проверке», и фильтр «На доработку» пустой.
+  useEffect(() => {
+    void reload()
+  }, [reload])
 
   const enrolled = useMemo(
     () =>
@@ -41,22 +78,27 @@ export default function HomeworkListPage() {
     [data.courses],
   )
 
-  const items = useMemo(
-    () =>
-      enrolled.flatMap((entry) => {
-        const detail = data.courseDetails?.[entry.course.id]
-        if (!detail) return []
-        return flattenModules(detail.modules)
-          .filter((item) => item.type === 'homework')
-          .map((item) => ({
-            ...item,
-            courseId: entry.course.id,
-            courseTitle: entry.course.title,
-            statusMeta: homeworkStatus(item),
-          }))
-      }),
-    [enrolled, data.courseDetails],
-  )
+  const items = useMemo(() => {
+    const list = enrolled.flatMap((entry) => {
+      const detail = data.courseDetails?.[entry.course.id]
+      if (!detail) return []
+      return flattenModules(detail.modules)
+        .filter((item) => item.type === 'homework')
+        .map((item) => ({
+          ...item,
+          courseId: entry.course.id,
+          courseTitle: entry.course.title,
+          statusMeta: homeworkStatus(item),
+        }))
+    })
+    return list.sort((a, b) => {
+      const byStatus = (STATUS_ORDER[a.statusMeta.key] ?? 9) - (STATUS_ORDER[b.statusMeta.key] ?? 9)
+      if (byStatus !== 0) return byStatus
+      const dueA = a.due ? new Date(a.due).getTime() : Number.POSITIVE_INFINITY
+      const dueB = b.due ? new Date(b.due).getTime() : Number.POSITIVE_INFINITY
+      return dueA - dueB
+    })
+  }, [enrolled, data.courseDetails])
 
   const courseOptions = useMemo(
     () => [
@@ -86,31 +128,19 @@ export default function HomeworkListPage() {
     setStatusFilter('all')
   }
 
-  const rows = filtered.map((item) => {
-    const locked = item.statusMeta.key === 'locked'
-
-    return [
-      <div key="t">
-        <div className="list__title">{item.title}</div>
-        <div className="list__sub">{item.moduleTitle}</div>
-      </div>,
-      item.courseTitle,
-      formatDeadline(item.due),
-      <Tag key="s" tone={item.statusMeta.tone}>
-        {item.statusMeta.label}
-      </Tag>,
-      item.grade !== null && item.grade !== undefined ? `${item.grade} / ${item.max}` : '—',
-      locked ? (
-        <span key="a" className="list__muted">
-          Откроется позже
-        </span>
-      ) : (
-        <Button key="a" kind="secondary" size="sm" to={itemPath(item.courseId, item)}>
-          Открыть
-        </Button>
-      ),
-    ]
-  })
+  const rows = filtered.map((item) => [
+    <div key="t">
+      <div className="list__title">{item.title}</div>
+      <div className="list__sub">{item.moduleTitle}</div>
+    </div>,
+    item.courseTitle,
+    formatDeadline(item.due),
+    <Tag key="s" tone={item.statusMeta.tone}>
+      {item.statusMeta.label}
+    </Tag>,
+    item.grade !== null && item.grade !== undefined ? `${item.grade} / ${item.max}` : '—',
+    actionFor(item),
+  ])
 
   return (
     <StudentLayout>
