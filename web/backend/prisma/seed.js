@@ -202,6 +202,22 @@ export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(
 
   await removeLegacyDemo(prisma, log)
 
+  // Курсы: при --reset/SEED_RESET пересоздаём весь каталог; иначе убираем только slug вне сида.
+  const keepSlugs = D.COURSES.map((c) => c.slug)
+  if (reset) {
+    const n = await prisma.course.deleteMany({})
+    log(`Сброс демо-каталога: удалено курсов — ${n.count}.`)
+  } else {
+    const stale = await prisma.course.findMany({
+      where: { OR: [{ slug: { notIn: keepSlugs } }, { slug: null }] },
+      select: { id: true, slug: true, title: true },
+    })
+    if (stale.length > 0) {
+      await prisma.course.deleteMany({ where: { id: { in: stale.map((c) => c.id) } } })
+      log(`Удалены устаревшие курсы: ${stale.map((c) => c.slug || c.title).join(', ')}`)
+    }
+  }
+
   // --- Курсы и всё, что к ним относится
   const created = {}
   for (const c of D.COURSES) {
@@ -212,10 +228,16 @@ export async function runSeed(prisma, { log = console.log, demo = isDemoAllowed(
     if (existing && !reset && existing.slug === c.slug && existing._count.modules > 0) {
       // Раньше сид полностью пропускал существующий курс — после миграции с DEFAULT 0
       // duration_hours так и оставался 0. Обновляем метаданные без сброса прогресса.
-      if (existing.durationHours !== c.hours || existing.level !== c.level || existing.cover !== c.cover) {
+      const teacherId = users[c.teacher].id
+      if (
+        existing.durationHours !== c.hours
+        || existing.level !== c.level
+        || existing.cover !== c.cover
+        || existing.teacherId !== teacherId
+      ) {
         await prisma.course.update({
           where: { id: existing.id },
-          data: { durationHours: c.hours, level: c.level, cover: c.cover },
+          data: { durationHours: c.hours, level: c.level, cover: c.cover, teacherId },
         })
       }
       continue
@@ -314,12 +336,11 @@ async function createCourse(prisma, c, { users, categories }) {
         })
         reg.items[item.id] = { type: 'homework', id: row.id, maxScore: row.maxScore }
       } else {
-        const override = c.slug === 'python' && item.id === 'test-2' ? D.PYTHON_TEST_2 : null
         const spec = {
           id: item.id,
-          title: override?.title ?? item.title,
-          passScore: override?.passScore ?? item.passScore ?? 0,
-          questions: override?.questions ?? item.questions ?? [],
+          title: item.title,
+          passScore: item.passScore ?? 0,
+          questions: item.questions ?? [],
           timeLimitMin: item.timeLimitMin ?? 20,
           maxAttempts: item.maxAttempts ?? 3,
         }
@@ -445,8 +466,7 @@ async function seedStudentState(prisma, created, users) {
     const gradable = reg.order.filter((i) => i.type !== 'lesson')
     for (const [student, progress, lastActive] of D.MEMBERS[slug]) {
       await enroll(reg, student, 'active', daysAgo(30 + (hashString(`${student}:${slug}`) % 60)))
-      // Анна: первый модуль UX пройден полностью (student.js), у остальных — по проценту из моков
-      const count = slug === 'ux' && student === 's1' ? 4 : Math.round((progress / 100) * lessons.length)
+      const count = slug === 'ux-ui' && student === 's1' ? 4 : Math.round((progress / 100) * lessons.length)
       await markLessons(reg, student, lessons.slice(0, count).map((l) => l.mockId), (i, total) =>
         new Date(Date.now() - (lastActive * DAY + (total - 1 - i) * DAY + 3_600_000)))
 
@@ -476,35 +496,55 @@ async function seedStudentState(prisma, created, users) {
     if (created[slug]) await enroll(created[slug], student, 'pending', hoursAgo(hours))
   }
 
-  // --- Студентка Анна Гуща: python (student.js), sql (пройден полностью), заявка на algo
-  if (created.python) {
-    const reg = created.python
+  // --- Студентка Анна Гуща: js (активный), mssql (завершён), заявка на nodejs
+  if (created.js) {
+    const reg = created.js
     await enroll(reg, 's1', 'active', daysAgo(40))
     await markLessons(reg, 's1', ['lesson-1', 'lesson-2', 'lesson-3', 'lesson-4', 'lesson-5'], (i) => daysAgo(14 - i * 2))
-    await addAttempt(reg, 'test-1', 's1', { n: 1, startedAt: at('2026-11-12T20:16'), durationSec: 810, correct: 8, total: 10, passed: true })
-    const picks = [1, 0, 2, 1, 0, 0, 0, 3, 0, 3]
-    await addAttempt(reg, 'test-2', 's1', {
-      n: 1,
-      startedAt: at('2026-11-27T20:54'),
-      durationSec: 1085,
-      correct: 5,
-      total: 10,
-      passed: false,
-      answers: picks.map((idx, i) => ({ questionId: `py-q${i + 1}`, selected: [`py-q${i + 1}-o${idx + 1}`] })),
-    })
-    // Александр Гончар завершил курс (сертификат LK-2026-00388), Иван Крупкевич учится
-    await completeCourse(reg, 's7', { base: at('2026-11-02T12:00'), correct: 9, withHomework: true })
+    {
+      const t1 = reg.specs['test-1']
+      await addAttempt(reg, 'test-1', 's1', {
+        n: 1,
+        startedAt: at('2026-11-12T20:16'),
+        durationSec: 810,
+        correct: t1.questions.length,
+        total: t1.questions.length,
+        passed: true,
+        answers: t1.questions.map((q) => ({
+          questionId: q.id,
+          selected: q.options.filter((o) => o.correct).map((o) => o.id),
+        })),
+      })
+      const t2 = reg.specs['test-2']
+      const correctN = 3
+      await addAttempt(reg, 'test-2', 's1', {
+        n: 1,
+        startedAt: at('2026-11-27T20:54'),
+        durationSec: 1085,
+        correct: correctN,
+        total: t2.questions.length,
+        passed: correctN >= t2.passScore,
+        answers: t2.questions.map((q, i) => ({
+          questionId: q.id,
+          selected:
+            i < correctN
+              ? q.options.filter((o) => o.correct).map((o) => o.id)
+              : q.options.filter((o) => !o.correct).slice(0, 1).map((o) => o.id),
+        })),
+      })
+    }
+    // ДЗ s7 уже в SUBMISSIONS; здесь только уроки/тесты и статус completed
+    await completeCourse(reg, 's7', { base: at('2026-11-02T12:00'), correct: 9, withHomework: false })
     await enroll(reg, 's14', 'active', daysAgo(20))
     await markLessons(reg, 's14', ['lesson-1', 'lesson-2'], (i) => daysAgo(9 - i))
   }
-  if (created.sql) {
-    // SQL пройден полностью: все уроки, тесты (9/10 за 940 с) и ДЗ (явные работы выше)
-    await completeCourse(created.sql, 's1', { base: at('2026-11-10T19:02'), correct: 9, withHomework: false })
+  if (created.mssql) {
+    await completeCourse(created.mssql, 's1', { base: at('2026-11-10T19:02'), correct: 9, withHomework: false })
   }
-  if (created.algo) await enroll(created.algo, 's1', 'pending', hoursAgo(8))
+  if (created.nodejs) await enroll(created.nodejs, 's1', 'pending', hoursAgo(8))
   if (created.react) {
     await enroll(created.react, 's3', 'active', daysAgo(25))
-    await markLessons(created.react, 's3', ['g1-l1', 'g1-l2', 'g1-l3'], (i) => daysAgo(6 - i))
+    await markLessons(created.react, 's3', ['lesson-1', 'lesson-2', 'lesson-3'], (i) => daysAgo(6 - i))
   }
 
   // --- Сертификаты (реестр из student.js)
