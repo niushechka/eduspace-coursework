@@ -112,11 +112,10 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
   }
 
   async function login({ email, password, remember }, meta) {
-    const errors = {
-      email: typeof email === 'string' && email.trim() ? null : 'Укажите email',
+    assertValid({
+      email: validateEmail(email),
       password: typeof password === 'string' && password ? null : 'Укажите пароль',
-    }
-    assertValid(errors)
+    })
 
     const normalized = normalizeEmail(email)
     await limiter.assertNotLocked(meta.ip, normalized)

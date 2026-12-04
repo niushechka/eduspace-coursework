@@ -102,11 +102,21 @@ describe('POST /api/auth/login', () => {
   })
 
   it('входит с верными данными (email без учёта регистра)', async () => {
-    const res = await ctx.client().post('/api/auth/login', { email: ' Anna.Guscha@mail.ru ', password: 'Passw0rdOk1' })
+    const res = await ctx.client().post('/api/auth/login', { email: 'Anna.Guscha@mail.ru', password: 'Passw0rdOk1' })
     assert.equal(res.status, 200)
     assert.ok(res.body.accessToken)
     assert.equal(res.body.user.role, 'student')
     assert.ok(refreshCookieOf(res.setCookies))
+  })
+
+  it('отклоняет email с пробелами при входе', async () => {
+    const res = await ctx.client().post('/api/auth/login', {
+      email: ' Anna.Guscha@mail.ru ',
+      password: 'Passw0rdOk1',
+    })
+    assert.equal(res.status, 400)
+    assert.equal(res.body.error.code, 'VALIDATION_ERROR')
+    assert.ok(res.body.error.fields.email)
   })
 
   it('без подтверждения email — 403 EMAIL_NOT_VERIFIED', async () => {

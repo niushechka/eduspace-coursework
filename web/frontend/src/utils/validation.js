@@ -1,5 +1,3 @@
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
-
 /** Буквы (кириллица, латиница и др.) + диакритика; для ФИО без пробелов. */
 const PERSON_NAME_FORBIDDEN_RE = /[^\p{L}\p{M}-]/gu
 const PERSON_NAME_VALID_RE = /^[\p{L}\p{M}]+(?:-[\p{L}\p{M}]+)*$/u
@@ -18,10 +16,47 @@ export const ABOUT_LIMIT = 300
 export const PHONE_DIGITS_MIN = 10
 export const PHONE_DIGITS_MAX = 15
 
+/** Локальная часть: латиница, цифры, `.` `-` `_`; без `..` и без `.` по краям. */
+function isValidEmailLocal(local) {
+  if (!local || local.length > 64) return false
+  if (!/^[a-zA-Z0-9._-]+$/.test(local)) return false
+  if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) return false
+  return true
+}
+
+/** Домен: латиница/цифры/дефис в метках, точки-разделители, без хвостовой точки, TLD ≥ 2 букв. */
+function isValidEmailDomain(domain) {
+  if (!domain || domain.length > 253) return false
+  if (domain.startsWith('.') || domain.endsWith('.') || domain.includes('..')) return false
+  const labels = domain.split('.')
+  if (labels.length < 2) return false
+  for (const label of labels) {
+    if (!label || label.length > 63) return false
+    if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/.test(label)) return false
+  }
+  const tld = labels[labels.length - 1]
+  return /^[a-zA-Z]{2,}$/.test(tld)
+}
+
+/**
+ * Email: ровно один `@`; без пробелов и разделителей `,;:<>()[]\\`;
+ * локальная часть — латиница/цифры/`.`/`-`/`_`; домен — практичные латинские метки.
+ * Пустая строка успеха — как у остальных FE-валидаторов.
+ */
 export function validateEmail(value) {
-  const email = value.trim()
-  if (!email) return 'Введите адрес почты'
-  if (email.length > 254 || !EMAIL_RE.test(email)) return 'Введите корректный адрес почты'
+  const raw = String(value ?? '')
+  if (!raw.trim()) return 'Введите адрес почты'
+  if (/\s/.test(raw)) return 'Введите корректный адрес почты'
+  if (raw.length > 254) return 'Введите корректный адрес почты'
+  if ((raw.match(/@/g) || []).length !== 1) return 'Введите корректный адрес почты'
+  if (/[,;:<>()[\]\\]/.test(raw)) return 'Введите корректный адрес почты'
+
+  const at = raw.indexOf('@')
+  const local = raw.slice(0, at)
+  const domain = raw.slice(at + 1).toLowerCase()
+  if (!isValidEmailLocal(local) || !isValidEmailDomain(domain)) {
+    return 'Введите корректный адрес почты'
+  }
   return ''
 }
 
