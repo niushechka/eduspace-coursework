@@ -133,13 +133,17 @@ export function loadConfig(overrides = {}) {
     seed: (env.SEED ?? 'auto').toLowerCase(),
 
     // Почта: без SMTP_HOST письма только логируются (dev/test). Не храните пароль SMTP в репозитории.
+    // SMTP_SECURE=true для порта 465 (SSL); по умолчанию STARTTLS на 587.
     mail: {
       enabled: Boolean(env.SMTP_HOST),
       from: env.MAIL_FROM ?? 'noreply@eduspace.local',
       host: env.SMTP_HOST || undefined,
       port: toInt(env.SMTP_PORT, 587),
+      secure: toBool(env.SMTP_SECURE, toInt(env.SMTP_PORT, 587) === 465),
       user: env.SMTP_USER || undefined,
       pass: env.SMTP_PASS || undefined,
+      // Куда уходят обращения с формы «Связаться с нами»
+      contactTo: env.CONTACT_EMAIL || undefined,
     },
 
     warnings,

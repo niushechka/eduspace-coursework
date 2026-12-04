@@ -55,7 +55,12 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
 
     const base = frontendBase().replace(/\/$/, '')
     const verifyUrl = `${base}/verify-email?token=${encodeURIComponent(raw)}`
-    await mailer.sendEmailVerification(user, verifyUrl)
+    try {
+      await mailer.sendEmailVerification(user, verifyUrl)
+    } catch (err) {
+      // Токен уже в БД — регистрация/resend не должны падать из‑за SMTP; письмо можно запросить снова.
+      console.error(`[mail] не удалось отправить подтверждение email userId=${user.id}:`, err?.message || err)
+    }
     return raw
   }
 
@@ -239,7 +244,11 @@ export function createAuthService({ prisma, tokens, limiter, resetLimiter, maile
 
     const base = frontendBase().replace(/\/$/, '')
     const resetUrl = `${base}/reset-password?token=${encodeURIComponent(raw)}`
-    await mailer.sendPasswordReset(user, resetUrl)
+    try {
+      await mailer.sendPasswordReset(user, resetUrl)
+    } catch (err) {
+      console.error(`[mail] не удалось отправить сброс пароля userId=${user.id}:`, err?.message || err)
+    }
 
     return { message: RESET_GENERIC_OK }
   }

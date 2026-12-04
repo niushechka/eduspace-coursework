@@ -9,6 +9,7 @@ import { createAdminRouter } from './routes/admin.js'
 import { createAttachmentsRouter } from './routes/attachments.js'
 import { createAuthRouter } from './routes/auth.js'
 import { createCatalogRouter } from './routes/catalog.js'
+import { createContactRouter } from './routes/contact.js'
 import { createEventsRouter } from './routes/events.js'
 import { createStudentRouter } from './routes/student.js'
 import { createTeacherRouter } from './routes/teacher.js'
@@ -91,6 +92,7 @@ export function createApp({ prisma, config }) {
   app.use('/api/auth', createAuthRouter({ config, authService, tokens, authenticate }))
   // SSE: долгий поток событий (уведомления, блокировки, обновления кабинета)
   app.use('/api', createEventsRouter({ prisma, tokens, authenticate }))
+  app.use('/api', createContactRouter({ mailer, config }))
   app.use('/api/teacher', createTeacherRouter({ prisma, config, authenticate, requireRole, requireApproved, uploadLimit }))
   app.use('/api/admin', createAdminRouter({ prisma, tokens, mailer, authenticate, requireRole }))
   app.use('/api', createStudentRouter({ prisma, config, authenticate, requireRole, uploadLimit }))

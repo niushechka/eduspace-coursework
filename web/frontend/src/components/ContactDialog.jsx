@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { api, ApiError } from '../api/http'
 import {
   CONTACT_MESSAGE_MAX,
   CONTACT_NAME_LIMIT,
@@ -12,10 +13,10 @@ import Field from './Field'
 import './ContactDialog.css'
 
 const FOCUSABLE =
-  'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-// Адрес, на который уходят обращения (открывается почтовый клиент пользователя).
-const SUPPORT_EMAIL = 'niushechka1@gmail.com'
+/** Только подпись в футере модалки — без mailto:/href, чтобы не открывать почтовый клиент. */
+const SUPPORT_EMAIL_LABEL = 'support@eduspace.ru'
 
 function validate({ name, email, message }) {
   const errors = {}
@@ -23,10 +24,10 @@ function validate({ name, email, message }) {
   if (nameError) errors.name = nameError
   const emailError = validateEmail(email)
   if (emailError) {
-    // ContactDialog: чуть более развёрнутая подсказка формата
-    errors.email = emailError === 'Введите корректный адрес почты'
-      ? 'Введите корректный email, например name@example.com'
-      : emailError
+    errors.email =
+      emailError === 'Введите корректный адрес почты'
+        ? 'Введите корректный email, например name@example.com'
+        : emailError
   }
   const messageError = validateContactMessage(message)
   if (messageError) errors.message = messageError
@@ -39,38 +40,62 @@ export default function ContactDialog({ onClose }) {
   const closeRef = useRef(onClose)
   const [values, setValues] = useState({ name: '', email: '', message: '' })
   const [errors, setErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState('')
+  const [success, setSuccess] = useState('')
 
   const onChange = (key) => (event) => {
     let { value } = event.target
     if (key === 'name') value = sanitizeContactName(value)
     setValues((prev) => ({ ...prev, [key]: value }))
     setErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev))
+    setFormError('')
   }
 
-  const onSubmit = (event) => {
+  const onSubmit = async (event) => {
     event.preventDefault()
+    event.stopPropagation()
     const found = validate(values)
     setErrors(found)
+    setFormError('')
+    setSuccess('')
     if (Object.keys(found).length > 0) {
-      // Фокус на первое поле с ошибкой — после отрисовки сообщений
       requestAnimationFrame(() => dialogRef.current?.querySelector('[aria-invalid="true"]')?.focus())
       return
     }
-    const name = values.name.trim()
-    const email = values.email.trim()
-    const message = values.message.trim()
-    window.location.href =
-      `mailto:${SUPPORT_EMAIL}?subject=` +
-      encodeURIComponent('Обращение с сайта: ' + name) +
-      '&body=' +
-      encodeURIComponent(message + '\n\nОт: ' + name + ' <' + email + '>')
+
+    // Только HTTP POST — без mailto / location.href / window.open.
+    setSubmitting(true)
+    try {
+      const data = await api.post(
+        '/api/contact',
+        {
+          name: values.name.trim(),
+          email: values.email.trim(),
+          message: values.message.trim(),
+        },
+        { auth: false },
+      )
+      setSuccess(data?.message || 'Сообщение отправлено.')
+      setValues({ name: '', email: '', message: '' })
+    } catch (err) {
+      if (err instanceof ApiError && err.fields) {
+        setErrors({
+          name: err.fields.name || undefined,
+          email: err.fields.email || undefined,
+          message: err.fields.message || undefined,
+        })
+      }
+      setFormError(err?.message || 'Не удалось отправить сообщение. Попробуйте позже.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   useEffect(() => {
     closeRef.current = onClose
   }, [onClose])
 
-  // Фокус внутрь окна и блокировка прокрутки страницы на время показа
   useEffect(() => {
     dialogRef.current?.querySelector(FOCUSABLE)?.focus()
     const { overflow, paddingRight } = document.body.style
@@ -122,7 +147,13 @@ export default function ContactDialog({ onClose }) {
         </h2>
         <p className="contact-dialog__sub">Ответим на рабочей неделе в течение одного дня.</p>
 
-        <form className="contact-dialog__form" onSubmit={onSubmit} noValidate>
+        {success ? (
+          <p className="contact-dialog__success" role="status">
+            {success}
+          </p>
+        ) : null}
+
+        <form className="contact-dialog__form" action="#" method="post" onSubmit={onSubmit} noValidate>
           <Field
             label="Ваше имя"
             name="name"
@@ -132,6 +163,7 @@ export default function ContactDialog({ onClose }) {
             value={values.name}
             onChange={onChange('name')}
             error={errors.name}
+            disabled={submitting}
           />
           <Field
             label="Email для ответа"
@@ -142,6 +174,7 @@ export default function ContactDialog({ onClose }) {
             value={values.email}
             onChange={onChange('email')}
             error={errors.email}
+            disabled={submitting}
           />
           <Field
             label="Сообщение"
@@ -153,18 +186,27 @@ export default function ContactDialog({ onClose }) {
             value={values.message}
             onChange={onChange('message')}
             error={errors.message}
+            disabled={submitting}
           />
 
+          {formError ? (
+            <p className="contact-dialog__error" role="alert">
+              {formError}
+            </p>
+          ) : null}
+
           <div className="contact-dialog__actions">
-            <Button kind="secondary" onClick={onClose}>
+            <Button kind="secondary" onClick={onClose} disabled={submitting}>
               Закрыть
             </Button>
-            <Button type="submit">Отправить</Button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Отправка…' : 'Отправить'}
+            </Button>
           </div>
         </form>
 
         <p className="contact-dialog__alt">
-          Или напишите на <a href={`mailto:${SUPPORT_EMAIL}`}>support@eduspace.ru</a>
+          Или напишите на {SUPPORT_EMAIL_LABEL}
         </p>
       </div>
     </div>

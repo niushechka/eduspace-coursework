@@ -18,6 +18,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-eduspace}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Укажите POSTGRES_PASSWORD в .env}
       POSTGRES_DB: ${POSTGRES_DB:-eduspace}
+    ports:
+      - "127.0.0.1:55432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -64,6 +66,14 @@ services:
       SEED_DEMO: ${SEED_DEMO:-false}
       # Каталог загруженных видео уроков (том lesson_videos).
       UPLOAD_DIR: /app/uploads
+      # Почта (подтверждение регистрации, сброс пароля, форма «Связаться»). Без SMTP_HOST — только лог в api.
+      MAIL_FROM: ${MAIL_FROM:-noreply@eduspace.local}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
     volumes:
       - lesson_videos:/app/uploads
     # Порт наружу не публикуется — только внутри сети (его проксирует Nginx).
