@@ -116,7 +116,28 @@ function createHub() {
     )
   }
 
-  return { publish, publishMany, closeUser, subscribe, publishToAdmins, clientCount: () => clients.size }
+  /** Всем открытым SSE-клиентам (каталог студента в другом окне и т.п.). */
+  function broadcast(event) {
+    let total = 0
+    for (const userId of [...clients.keys()]) total += publish(userId, event)
+    return total
+  }
+
+  /** Публичный каталог: категории/курсы изменились — клиенты сбрасывают кэш. */
+  function publishCatalogChanged(extra = {}) {
+    return broadcast({ type: 'catalog.changed', scopes: ['catalog'], ...extra })
+  }
+
+  return {
+    publish,
+    publishMany,
+    closeUser,
+    subscribe,
+    publishToAdmins,
+    broadcast,
+    publishCatalogChanged,
+    clientCount: () => clients.size,
+  }
 }
 
 export const realtime = createHub()

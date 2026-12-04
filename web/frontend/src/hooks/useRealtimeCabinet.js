@@ -50,7 +50,7 @@ export function useRealtimeCabinet({ enabled, reload, applyNotification, acceptS
         return
       }
 
-      if (event.type === 'invalidate' || event.type === 'course.changed') {
+      if (event.type === 'invalidate' || event.type === 'course.changed' || event.type === 'catalog.changed') {
         if (matches(event.scopes)) scheduleReload()
       }
     })

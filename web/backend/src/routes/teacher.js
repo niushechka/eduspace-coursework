@@ -28,6 +28,7 @@ import {
 } from '../services/lessonVideo.js'
 import { fullName } from '../services/names.js'
 import { notifyAdmins } from '../services/notifications.js'
+import { realtime } from '../services/realtime.js'
 import { createTeacherPeopleRouter } from './teacherPeople.js'
 
 const KINDS = {
@@ -115,6 +116,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
       data: { ...data, teacherId: req.user.id, status: 'draft', cover: data.cover ?? (await prisma.course.count({ where: { teacherId: req.user.id } })) % 6 },
       include: courseInclude,
     })
+    realtime.publishCatalogChanged({ reason: 'course.created', courseId: course.id })
     res.status(201).json({ course: courseView(course), modules: [] })
   })
 
@@ -181,6 +183,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
       data.status = body.status
     }
     const course = await prisma.course.update({ where: { id: base.id }, data, include: courseInclude })
+    realtime.publishCatalogChanged({ reason: 'course.updated', courseId: course.id })
     res.json({ course: courseView(course, await pendingUnblockFor(course.id)) })
   })
 
@@ -189,6 +192,7 @@ export function createTeacherRouter({ prisma, config, authenticate, requireRole,
     const enrolled = await prisma.enrollment.count({ where: { courseId: base.id, status: { in: ['pending', 'active', 'completed', 'expelled'] } } })
     if (enrolled > 0) throw conflict('На курсе есть студенты — удалить его нельзя. Переведите курс в черновик', undefined, 'COURSE_HAS_STUDENTS')
     await prisma.course.delete({ where: { id: base.id } })
+    realtime.publishCatalogChanged({ reason: 'course.deleted', courseId: base.id })
     res.status(204).end()
   })
 

@@ -241,9 +241,15 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     await tokens.revokeAllForUser(id)
     await prisma.user.delete({ where: { id } })
     // Письмо после удаления: сбой SMTP не откатывает отклонение; без SMTP — лог в mailer.
-    const mail = await mailer.sendTeacherApplicationRejected(snapshot)
+    let mailSent = false
+    try {
+      const mail = await mailer.sendTeacherApplicationRejected(snapshot)
+      mailSent = Boolean(mail?.sent)
+    } catch (err) {
+      console.error(`[mail] не удалось уведомить об отклонении заявки ${snapshot.email}:`, err?.message || err)
+    }
 
-    res.json({ ok: true, rejectedUserId: snapshot.id, email: snapshot.email, mailSent: Boolean(mail?.sent) })
+    res.json({ ok: true, rejectedUserId: snapshot.id, email: snapshot.email, mailSent })
   })
 
   // ------------------------------------------------------------------ категории
@@ -276,6 +282,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
   router.post('/categories', async (req, res) => {
     const data = categoryFields(req.body ?? {}, { create: true })
     const category = await prisma.category.create({ data, include: { _count: { select: { courses: true } } } }).catch(duplicate)
+    realtime.publishCatalogChanged({ reason: 'category.created', categoryId: category.id })
     res.status(201).json({ category: categoryDto(category) })
   })
 
@@ -285,6 +292,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     const category = await prisma.category
       .update({ where: { id }, data: categoryFields(req.body ?? {}, { create: false }), include: { _count: { select: { courses: true } } } })
       .catch(duplicate)
+    realtime.publishCatalogChanged({ reason: 'category.updated', categoryId: category.id })
     res.json({ category: categoryDto(category) })
   })
 
@@ -296,6 +304,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       throw conflict('В категории есть курсы — удалить её нельзя', undefined, 'CATEGORY_NOT_EMPTY')
     }
     await prisma.category.delete({ where: { id } })
+    realtime.publishCatalogChanged({ reason: 'category.deleted', categoryId: id })
     res.status(204).end()
   })
 
@@ -420,6 +429,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     if (!teacher) throw badRequest('Выберите преподавателя', { teacherId: 'Преподаватель не найден' })
     const data = await parseCourseFields(prisma, body, { create: true })
     const course = await prisma.course.create({ data: { ...data, teacherId, status: body.status === 'published' ? 'published' : 'draft' }, select: { id: true } })
+    realtime.publishCatalogChanged({ reason: 'course.created', courseId: course.id })
     res.status(201).json({ course: adminCourseDto(await loadAdminCourse(course.id)) })
   })
 
@@ -488,6 +498,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     }
 
     void realtime.publishToAdmins(prisma, { type: 'invalidate', scopes: ['admin'] })
+    realtime.publishCatalogChanged({ reason: 'course.unblock', courseId: course.id })
     res.json({ course: adminCourseDto(await loadAdminCourse(course.id)) })
   })
 
@@ -552,6 +563,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
       realtime.publishMany(students.studentIds ?? [], courseEvent)
     }
     void realtime.publishToAdmins(prisma, { type: 'invalidate', scopes: ['admin'] })
+    realtime.publishCatalogChanged({ reason: 'course.updated', courseId: existing.id })
     res.json({ course: adminCourseDto(await loadAdminCourse(existing.id)) })
   })
 
@@ -560,6 +572,7 @@ export function createAdminRouter({ prisma, tokens, mailer, authenticate, requir
     const enrolled = await prisma.enrollment.count({ where: { courseId: course.id, status: { in: ['pending', 'active', 'completed', 'expelled'] } } })
     if (enrolled > 0) throw conflict('На курсе есть студенты — заблокируйте курс вместо удаления', undefined, 'COURSE_HAS_STUDENTS')
     await prisma.course.delete({ where: { id: course.id } })
+    realtime.publishCatalogChanged({ reason: 'course.deleted', courseId: course.id })
     res.status(204).end()
   })
 
