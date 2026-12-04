@@ -18,7 +18,7 @@ import Tabs from '../../components/Tabs'
 import Tag from '../../components/Tag'
 import { useAuth } from '../../context/useAuth'
 import { useStudentData } from '../../context/useStudentData'
-import { durations, levels, sortOptions } from '../../utils/catalog'
+import { durations, levels, matchesCatalogQuery, sortOptions } from '../../utils/catalog'
 import { enrollDialogFor, resolveEnrollConfirm } from '../../utils/enrollDialog'
 import { plural } from '../../utils/format'
 import './CatalogPage.css'
@@ -75,7 +75,7 @@ export default function CatalogPage({ tab = 'catalog' }) {
   const durationTests = durations.filter((item) => selectedDurations.includes(item.value))
 
   const filtered = courses
-    .filter((course) => course.title.toLowerCase().includes(query.trim().toLowerCase()))
+    .filter((course) => matchesCatalogQuery(course, query))
     .filter((course) => selectedCategories.length === 0 || selectedCategories.includes(course.category))
     .filter((course) => selectedLevels.length === 0 || selectedLevels.includes(course.level))
     .filter((course) => durationTests.length === 0 || durationTests.some((item) => item.test(course.hours)))
@@ -95,6 +95,15 @@ export default function CatalogPage({ tab = 'catalog' }) {
   const catalogReady = !(loading && courses.length === 0)
 
   const resultsRef = useRef(null)
+
+  // После rename/delete категории убираем устаревшие имена из выбранных фильтров
+  useEffect(() => {
+    if (categories.length === 0) return
+    setSelectedCategories((prev) => {
+      const next = prev.filter((name) => categories.includes(name))
+      return next.length === prev.length ? prev : next
+    })
+  }, [categories])
 
   // page за пределами диапазона приводим к последней странице и в адресной строке
   useEffect(() => {

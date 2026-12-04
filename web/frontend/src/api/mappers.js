@@ -83,6 +83,7 @@ export function toCatalogCourse(apiCourse) {
     category: apiCourse.category?.name ?? '',
     categoryId: apiCourse.category?.id ?? null,
     teacher: apiCourse.teacher?.name ?? '',
+    teacherFullName: apiCourse.teacher?.fullName ?? apiCourse.teacher?.name ?? '',
     lessons: apiCourse.lessonsCount ?? 0,
     hours: apiCourse.hours ?? 0,
     level: apiCourse.level ?? 'Начальный',
